@@ -1,0 +1,11 @@
+/target
+examples/
+# Environment and secrets
+.env
+.env.*
+
+# IDE and editor files
+.idea/
+
+# Temporary files
+*.rs.bk

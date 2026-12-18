@@ -1,0 +1,237 @@
+# Algo Interpreter
+
+An interpreted French-style Algorithmique pseudocode language implemented in Rust.
+
+## Build and run
+
+```powershell
+cargo build
+cargo run -- examples/ForTest.algo
+cargo run -- --check examples/ForTest.algo
+```
+
+## Examples
+
+### Conditional
+
+```text
+Si age >= 18 Alors
+    Ecrire("Majeur")
+Sinon
+    Ecrire("Mineur")
+FinSi
+```
+
+### Inclusive for loop
+
+```text
+Pour i de 1 a 10 faire
+    Ecrire(i)
+FinPour
+```
+
+### While loop
+
+```text
+TantQue i <= 10 faire
+    i = i + 1
+FinTantQue
+```
+
+### Repeat-until loop
+
+```text
+Repeter
+    i = i + 1
+Jusqu'a i = 10
+```
+
+### Input
+
+```text
+Lire(age)
+Lire(nom)
+```
+
+Boolean input accepts `vrai`, `faux`, `true`, and `false`.
+
+## Arrays
+
+Comma-separated declarations give each listed variable independent storage:
+
+```text
+Variables
+    i, j, k: entier
+    prix, total: reel
+```
+
+```text
+Types
+    TableauEntiers = tableau[1..10] de entier
+
+Variables
+    nombres: TableauEntiers
+
+Debut
+    nombres[1] = 10
+    Ecrire(nombres[1])
+Fin
+```
+
+Direct declarations such as `tab: tableau[-2..2, 1..4] de reel` are also supported.
+
+Arrays may also contain declared structures; each indexed structure has independent
+fields, and whole-element assignment copies the structure:
+
+```text
+Types
+    Etudiant = Struct
+        nom: chaine
+        age: entier
+    FinStruct
+    Groupe = tableau[1..10] de Etudiant
+
+Variables
+    etudiants: Groupe
+
+Debut
+    etudiants[1].nom = "Ahmed"
+    etudiants[1].age = 19
+    etudiants[2] = etudiants[1]
+    Ecrire(etudiants[2].nom)
+Fin
+```
+
+Run the end-to-end example with `cargo run -- examples/ArrayStructTest.algo`.
+
+## Numeric conversion
+
+An `entier` is implicitly converted to `reel` wherever a real value is expected, including
+assignments, array elements, structure fields, and procedure/function arguments or returns.
+The reverse conversion is not implicit; use `entier(value)` to truncate a real toward zero.
+Because `reel` uses 64-bit floating point, very large integers may lose precision when
+widened. The `arrondi` and `entier` built-ins accept integer inputs and return them unchanged.
+
+## Quoted literals
+
+Single and double quotes are both accepted. A quoted literal containing exactly one
+Unicode character is a character; empty or longer literals are strings. For example,
+`initiale = "A"` and `nom = 'Ahmed'`.
+The `+` operator concatenates `chaine` and `caractere` values in either order, so
+`nom + " " + prenom` is valid.
+
+## Procedures and functions
+
+```text
+Procedure Afficher(n: entier)
+Debut
+    Ecrire(n)
+Fin
+
+Fonction Addition(a: entier, b: entier): entier
+Debut
+    Addition = a + b
+Fin
+```
+
+Procedures and functions are declared before `Debut`. Parameters may share a type:
+`Fonction NomComplet(nom, prenom: chaine, age: entier): chaine` declares the first two
+parameters as `chaine` and the last as `entier`. Parameters use value semantics. Functions
+return a value by assigning to the function name.
+
+## Built-in functions
+
+Built-in names are case-insensitive. String indexing is 1-based and uses Unicode
+characters. `position()` returns `0` when the substring is absent.
+
+```text
+Ecrire(long("Bonjour"))
+Ecrire(copy("Bonjour", 2, 3))
+Ecrire(position("jour", "Bonjour"))
+Ecrire(majus("bonjour"))
+Ecrire(ascii('A'))
+Ecrire(car(65))
+Ecrire(abs(-10))
+Ecrire(racine(9))
+Ecrire(arrondi(-2.5))
+Ecrire(entier(-3.9))
+Ecrire(convch(42))
+Ecrire(convch(3.5))
+Ecrire(convch(vrai))
+```
+
+The built-in library also includes numeric helpers (`min`, `max`, `modulo`, `pgcd`,
+`ppcm`), math functions (`sin`, `cos`, `ln`, `log`, `exp`, `hypot`, `pi`), inclusive
+integer random generation (`alea`), array helpers (`taille`, `somme`, `moyenne`,
+`minimum`, `maximum`, `trier`, `inverser`, and bounds), and string utilities (`trim`,
+`replace`, `reverse`, `repeat`, and comparisons). See [LANGUAGE_SPEC.md](LANGUAGE_SPEC.md)
+for supported functions, type rules, and edge-case behavior. Run
+`examples/bibliotheque_builtins.algo` for a combined example.
+
+## Files and comments
+
+A custom path may be assigned to a file variable before opening it:
+
+```text
+Variables
+    f: Fichier texte
+Debut
+    f = "data.txt"
+    Ouvrir(f, W)
+    ecrire(f, "Bonjour")
+    Fermer(f)
+Fin
+```
+
+Use `L` for reading, `A` for appending, `lire` for remaining text,
+`lire_ligne` for one line, and `EOF(f)` for end-of-file checks. Use `#` for
+not-equal in expressions. At the start of a line or after a completed statement,
+`#` comments through end of line; inside a string or character literal it is ordinary
+content. In CLI execution, relative file paths resolve from the directory containing
+the `.algo` file, regardless of the shell's current directory. If no path is assigned,
+text and binary file variables default to `<variable>.txt` and `<variable>.bin` in
+that directory.
+
+`convch` converts an `entier`, `reel`, or `booleen` to a `chaine`; booleans become
+`vrai` or `faux`.
+
+## Semantic checking
+
+```powershell
+algo --check program.algo
+```
+
+`--check` performs lexical, syntactic, and semantic validation without executing the
+program. Semantic diagnostics cover undeclared variables, assignment incompatibilities,
+control-flow conditions, array indexes and element types, structure fields, procedure
+and function calls, built-in arguments, file operations, and function return assignment.
+
+## Command-line interface
+
+```powershell
+algo program.algo
+algo --check program.algo
+algo --quiet program.algo
+algo --diagnostics-format json --check program.algo
+algo --help
+algo --version
+```
+
+Execution writes program output to stdout and diagnostics to stderr. `--check` does not
+execute the program. JSON diagnostics are emitted as a JSON array to stderr.
+
+## Installation
+
+Windows: download `algo-windows-x86_64-<version>.zip`, extract `algo.exe`, optionally
+add its folder to `PATH`, and run `algo.exe program.algo`.
+
+Linux: download `algo-linux-x86_64-<version>.tar.gz`, extract it, run
+`chmod +x algo`, and run `./algo program.algo`.
+
+Release executables do not require Rust, Cargo, or another development toolchain.
+
+## Library API
+
+The Rust library exports `parse_source`, `analyze_source`, `execute_source_with_io`,
+`Lexer`, `Parser`, `ExecutionOutput`, and `IOHandler`. Implement `IOHandler` for IDE or
+custom input/output integration.
