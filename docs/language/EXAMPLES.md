@@ -8,6 +8,9 @@ The dedicated source files under [`examples/`](examples/) are checked and run ag
 | Variables and primitive types | [`examples/variables.algo`](examples/variables.algo) | `42 vrai A` |
 | Arithmetic and logic | [`examples/arithmetics.algo`](../../examples/arithmetics.algo) | Existing runnable arithmetic sample. |
 | Conditions | [`examples/Condition.algo`](../../examples/Condition.algo) | Existing conditional sample. |
+| Constants | [`examples/constants.algo`](examples/constants.algo) | Inferred scalar types, expressions, and immutable values. |
+| Multiple selection | [`examples/selon_months.algo`](examples/selon_months.algo) | Integer selector, multiple values per case, and `Sinon`. |
+| Character selection / calculator | [`examples/selon_calculator.algo`](examples/selon_calculator.algo) | Character cases and division by zero handling. |
 | Loops | [`examples/loops.algo`](examples/loops.algo) | `1`, `2`, `3`, then repeat result `3`. |
 | One and multidimensional arrays | [`examples/arrays.algo`](examples/arrays.algo), [`examples/MatriceTest.algo`](../../examples/MatriceTest.algo) | Fixed bounds; indexes checked. |
 | Array operations | [`examples/arrays.algo`](examples/arrays.algo) | Sum and sorted copy. |

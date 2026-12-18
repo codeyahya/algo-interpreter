@@ -15,7 +15,16 @@ Save as `bonjour.algo` and run `algo bonjour.algo`. Standalone programs need no 
 
 ## Program layout and declarations
 
-**Implemented and verified.** A program starts with `Algorithme` and a name, optional `Types` and `Variables` sections, zero or more procedure/function declarations, then `Debut ... Fin`. Declarations occur before the main block. Semicolons or line breaks separate statements. Comments use `//` or a `#` comment at a statement boundary.
+**Implemented and verified.** A program starts with `Algorithme` and a name, optional `Constantes`, `Types`, and `Variables` sections in that order, zero or more procedure/function declarations, then `Debut ... Fin`. Declarations occur before the main block. Semicolons or line breaks separate statements. Comments use `//` or a `#` comment at a statement boundary.
+
+`Constantes` declares immutable scalar values with inferred types. Initializers are expressions, evaluated in declaration order, and can use earlier constants.
+
+```algo
+Constantes
+    Pi = 3.14
+    g = 9.80
+    MAX_ETUDIANTS = 100
+```
 
 ```text
 Algorithme Exemple
@@ -58,6 +67,22 @@ Fin
 
 **Implemented and verified.** `Ecrire(expr, ...)` evaluates arguments and prints one line separated by spaces. `Lire(variable)` reads one console line into a mutable primitive variable, array element, or structure field. Integer, real, boolean, character and string values are parsed by destination type; booleans accept `vrai`, `faux`, `true`, `false` case-insensitively. Invalid input and EOF are errors.
 
+## Multiple selection
+
+**Implemented and verified.** `Selon` evaluates its scalar selector once, checks case values in order, executes the first matching body, and never falls through. A case accepts comma-separated values; `Sinon` is optional.
+
+```algo
+Selon n Faire
+    1 : Ecrire("janvier")
+    2 : Ecrire("fevrier")
+    3, 4 : Ecrire("mars ou avril")
+Sinon
+    Ecrire("numero de mois errone")
+FinSelon
+```
+
+Character selectors use the same form, for example `Selon operation Faire` with `"+" : Ecrire("Addition")` and `"/" : Ecrire("Division")`. Case label types must exactly match the selector, and duplicate labels are rejected.
+
 ## Conditions and loops
 
 **Implemented and verified.** Conditions must be boolean.
@@ -82,7 +107,13 @@ Repeter
 Jusqua compteur == 3
 ```
 
-`Pour` is ascending with inclusive bounds, evaluates bounds once, and executes zero times when start exceeds end. The loop variable must be declared `entier`. Integer overflow stops with an error. `TantQue` tests before the body; `Repeter` tests after, so it runs at least once. `Jusqua` and `Jusqu'a` are accepted.
+`Pour` uses inclusive bounds and evaluates its start, end, and optional step once. Its optional step syntax is `(pas = expression)`; parentheses are required. The default step is `1`; positive steps count upward and negative steps count downward. A zero step is an error, and a step pointing away from the endpoint produces zero iterations. The loop variable must be declared `entier`; integer overflow stops with an error. `TantQue` tests before the body; `Repeter` tests after, so it runs at least once. `Jusqua` and `Jusqu'a` are accepted.
+
+```algo
+Pour i de 10 a 1 (pas = -1) faire
+    Ecrire(i)
+FinPour
+```
 
 ## Arrays
 
@@ -151,4 +182,4 @@ FinProcedure
 
 Lexical, parser, semantic, type, and runtime errors are reported with source location by the CLI when available. `algo check file.algo` validates without execution; project commands are also available when an `algo.toml` is present. CLI usage is in the root [README](../../README.md).
 
-**Unsupported:** constants, module/import syntax, `<>`, descending loops, dynamic arrays, GUI/network/database/graphics/audio frameworks, and native compilation. **Planned:** future work is not a current language guarantee; see [ROADMAP](../../ROADMAP.md).
+**Unsupported:** aggregate constants, module/import syntax, `<>`, dynamic arrays, GUI/network/database/graphics/audio frameworks, and native compilation. **Planned:** future work is not a current language guarantee; see [ROADMAP](../../ROADMAP.md).

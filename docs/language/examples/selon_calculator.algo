@@ -1,0 +1,21 @@
+Algorithme CalculatriceSelon
+Variables
+    operation: caractere
+    a, b: entier
+Debut
+    operation = "/"
+    a = 12
+    b = 6
+    Selon operation Faire
+        "+" : Ecrire("Addition:", a + b)
+        "-" : Ecrire("Soustraction:", a - b)
+        "*" : Ecrire("Multiplication:", a * b)
+        "/" : Si b == 0 Alors
+                  Ecrire("Division par zero impossible")
+              Sinon
+                  Ecrire("Division:", a / b)
+              FinSi
+    Sinon
+        Ecrire("Operateur errone")
+    FinSelon
+Fin

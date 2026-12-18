@@ -40,6 +40,25 @@ Algo is its own French-style programming language with a Rust lexer, parser, sem
 | variable declarations with `let` or inferred types | Declare under `Variables`, e.g. `x: entier` |
 | `import`, `class`, `try/catch`, dynamic collections | No direct alternative; stay within supported constructs |
 
+`Pour` accepts an optional `(pas = expression)` clause before `faire`. Omit it for step `1`; positive steps ascend, negative steps descend, and zero is an error. Bounds are inclusive. `Constantes` appears before `Types` and `Variables`; constants are immutable scalar expressions. `Selon selector Faire ... FinSelon` accepts scalar case labels and optional `Sinon`; only the first matching case executes.
+
+```algo
+Algorithme SelectionExemple
+Constantes
+    MAX_MOIS = 12
+Variables
+    mois: entier
+Debut
+    mois = 2
+    Selon mois Faire
+        1 : Ecrire("janvier")
+        2, 3 : Ecrire("fevrier ou mars")
+    Sinon
+        Ecrire("numero errone")
+    FinSelon
+Fin
+```
+
 These examples are verified against parser/semantic behavior or failing tests. Consult [Syntax Grammar](SYNTAX_GRAMMAR.md) for exact full forms.
 
 ## E. Required generation workflow

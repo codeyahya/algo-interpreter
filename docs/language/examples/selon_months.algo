@@ -1,0 +1,15 @@
+Algorithme SelectionMois
+Variables
+    mois: entier
+Debut
+    mois = 3
+    Selon mois Faire
+        1 : Ecrire("janvier")
+        2 : Ecrire("fevrier")
+        3 : Ecrire("mars")
+        4 : Ecrire("avril")
+        5, 6 : Ecrire("mai ou juin")
+    Sinon
+        Ecrire("numero de mois errone")
+    FinSelon
+Fin

@@ -21,3 +21,5 @@
    project create/init/discovery/run/check/info, source package build/clean, JSON diagnostics,
    and release builds. Native compilation, frameworks, dependencies, and remote package
    management remain future milestones.
+10. **Milestone 10 - Constants and multiple selection**: **Completed** - immutable scalar
+    `Constantes` declarations and first-match `Selon` selection with multiple labels.

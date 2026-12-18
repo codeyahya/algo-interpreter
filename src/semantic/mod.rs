@@ -77,6 +77,7 @@ impl From<&DeclaredType> for SemanticType {
 #[derive(Clone)]
 struct Scope {
     variables: HashMap<String, (SemanticType, crate::lexer::Span)>,
+    constants: HashSet<String>,
 }
 
 pub struct SemanticAnalyzer {
@@ -96,6 +97,7 @@ impl SemanticAnalyzer {
             diagnostics_keys: HashSet::new(),
             global: Scope {
                 variables: HashMap::new(),
+                constants: HashSet::new(),
             },
             array_types: HashMap::new(),
             struct_types: HashMap::new(),
@@ -128,6 +130,14 @@ impl SemanticAnalyzer {
             }
         }
         None
+    }
+
+    fn is_constant(&self, scopes: &[Scope], name: &str) -> bool {
+        scopes
+            .iter()
+            .rev()
+            .find(|scope| scope.variables.contains_key(name))
+            .is_some_and(|scope| scope.constants.contains(name))
     }
 
     fn resolve_field_path(
@@ -683,17 +693,24 @@ impl SemanticAnalyzer {
         }
         for (index, parameter) in function.parameters.iter().enumerate() {
             if parameter.by_reference
-                && arguments
-                    .get(index)
-                    .is_some_and(|arg| !is_mutable_lvalue(arg))
+                && arguments.get(index).is_some_and(|arg| {
+                    !is_mutable_lvalue(arg)
+                        || matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n))
+                })
             {
                 self.add(
                     "Semantic error",
-                    format!(
-                        "Argument {} for '{}' must be a mutable lvalue for var parameter",
-                        index + 1,
-                        name
-                    ),
+                    if arguments.get(index).is_some_and(
+                        |arg| matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n)),
+                    ) {
+                        format!("Constant cannot be passed to var parameter of '{}'", name)
+                    } else {
+                        format!(
+                            "Argument {} for '{}' must be a mutable lvalue for var parameter",
+                            index + 1,
+                            name
+                        )
+                    },
                     arguments[index].span(),
                 );
             }
@@ -843,6 +860,19 @@ impl SemanticAnalyzer {
                 value,
                 span,
             } => {
+                let root_name = match target {
+                    AssignmentTarget::Variable(n)
+                    | AssignmentTarget::ArrayElement { name: n, .. }
+                    | AssignmentTarget::StructField { name: n, .. }
+                    | AssignmentTarget::ArrayElementField { name: n, .. } => n,
+                };
+                if self.is_constant(scopes, root_name) {
+                    self.add(
+                        "Semantic error",
+                        format!("Cannot assign to constant '{}'", root_name),
+                        *span,
+                    );
+                }
                 let actual = self.expression(value, scopes, function_name);
                 match target {
                     AssignmentTarget::Variable(name) => {
@@ -1052,13 +1082,69 @@ impl SemanticAnalyzer {
                 self.statements(then_body, scopes, function_name);
                 self.statements(else_body, scopes, function_name);
             }
+            Statement::Selection {
+                selector,
+                cases,
+                else_body,
+                ..
+            } => {
+                let selector_type = self.expression(selector, scopes, function_name);
+                if selector_type.as_ref().is_some_and(|ty| {
+                    matches!(
+                        ty,
+                        SemanticType::Array(_)
+                            | SemanticType::Struct(_)
+                            | SemanticType::TextFile
+                            | SemanticType::BinaryFile(_)
+                    )
+                }) {
+                    self.add(
+                        "Type error",
+                        "Selon selector must be a scalar value".into(),
+                        selector.span(),
+                    );
+                }
+                let mut labels: Vec<(Expression, crate::lexer::Span)> = Vec::new();
+                for case in cases {
+                    for value in &case.values {
+                        if let Some(actual) = self.expression(value, scopes, function_name) {
+                            if let Some(expected) = &selector_type {
+                                if expected != &actual {
+                                    self.add("Type error", format!("Selon case value type {} is incompatible with selector type {}", actual, expected), value.span());
+                                }
+                            }
+                        }
+                        if labels.iter().any(|(prior, _)| prior == value) {
+                            self.add(
+                                "Semantic error",
+                                "Duplicate Selon case value".into(),
+                                value.span(),
+                            );
+                        }
+                        labels.push((value.clone(), value.span()));
+                    }
+                    self.statements(&case.body, scopes, function_name);
+                }
+                self.statements(else_body, scopes, function_name);
+            }
             Statement::ForStatement {
                 variable,
                 start,
                 end,
+                step,
                 body,
                 span,
             } => {
+                if self.is_constant(scopes, variable) {
+                    self.add(
+                        "Semantic error",
+                        format!(
+                            "Constant '{}' cannot be used as a Pour loop variable",
+                            variable
+                        ),
+                        *span,
+                    );
+                }
                 if let Some(actual) = self.variable(scopes, variable) {
                     if actual != SemanticType::Integer {
                         self.add(
@@ -1077,7 +1163,7 @@ impl SemanticAnalyzer {
                         *span,
                     );
                 }
-                for boundary in [start, end] {
+                for boundary in [start, end].into_iter().chain(step.iter()) {
                     if let Some(actual) = self.expression(boundary, scopes, function_name) {
                         if actual != SemanticType::Integer {
                             self.add(
@@ -1129,6 +1215,19 @@ impl SemanticAnalyzer {
                 }
             }
             Statement::Input { target, span } => {
+                let target_name = match target {
+                    AssignmentTarget::Variable(n)
+                    | AssignmentTarget::ArrayElement { name: n, .. }
+                    | AssignmentTarget::StructField { name: n, .. }
+                    | AssignmentTarget::ArrayElementField { name: n, .. } => n,
+                };
+                if self.is_constant(scopes, target_name) {
+                    self.add(
+                        "Semantic error",
+                        format!("Cannot read input into constant '{}'", target_name),
+                        *span,
+                    );
+                }
                 let expression = match target {
                     AssignmentTarget::Variable(name) => Expression::Variable(name.clone()),
                     AssignmentTarget::ArrayElement {
@@ -1222,18 +1321,13 @@ impl SemanticAnalyzer {
                     );
                 }
                 for (index, parameter) in procedure.parameters.iter().enumerate() {
-                    if parameter.by_reference
-                        && arguments
-                            .get(index)
-                            .is_some_and(|arg| !is_mutable_lvalue(arg))
-                    {
+                    if parameter.by_reference && arguments.get(index).is_some_and(|arg| {
+                        !is_mutable_lvalue(arg)
+                            || matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n))
+                    }) {
                         self.add(
                             "Semantic error",
-                            format!(
-                                "Argument {} for '{}' must be a mutable lvalue for var parameter",
-                                index + 1,
-                                name
-                            ),
+                            if arguments.get(index).is_some_and(|arg| matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n))) { format!("Constant cannot be passed to var parameter of '{}'", name) } else { format!("Argument {} for '{}' must be a mutable lvalue for var parameter", index + 1, name) },
                             arguments[index].span(),
                         );
                     }
@@ -1395,10 +1489,44 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
     }
     let mut global = Scope {
         variables: HashMap::new(),
+        constants: HashSet::new(),
     };
+    for constant in &program.constants {
+        if global.variables.contains_key(&constant.name)
+            || global.constants.contains(&constant.name)
+        {
+            analyzer.add(
+                "Semantic error",
+                format!("Duplicate declaration '{}'", constant.name),
+                constant.span,
+            );
+            continue;
+        }
+        let scopes = vec![global.clone()];
+        if let Some(ty) = analyzer.expression(&constant.value, &scopes, None) {
+            if matches!(
+                ty,
+                SemanticType::Array(_)
+                    | SemanticType::Struct(_)
+                    | SemanticType::TextFile
+                    | SemanticType::BinaryFile(_)
+            ) {
+                analyzer.add(
+                    "Type error",
+                    "Constants must have scalar values".into(),
+                    constant.span,
+                );
+            } else {
+                global.constants.insert(constant.name.clone());
+                global
+                    .variables
+                    .insert(constant.name.clone(), (ty, constant.span));
+            }
+        }
+    }
     for declaration in &program.variables {
         for name in &declaration.names {
-            if global.variables.contains_key(&name.name) {
+            if global.variables.contains_key(&name.name) || global.constants.contains(&name.name) {
                 analyzer.add(
                     "Semantic error",
                     format!("Duplicate variable declaration '{}'", name.name),
@@ -1442,6 +1570,7 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
     for procedure in &program.procedures {
         let mut scope = Scope {
             variables: HashMap::new(),
+            constants: HashSet::new(),
         };
         for parameter in &procedure.parameters {
             if scope.variables.contains_key(&parameter.name) {
@@ -1473,6 +1602,7 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
     for function in &program.functions {
         let mut scope = Scope {
             variables: HashMap::new(),
+            constants: HashSet::new(),
         };
         for parameter in &function.parameters {
             if scope.variables.contains_key(&parameter.name) {
@@ -1535,6 +1665,18 @@ fn statements_assign_return(statements: &[Statement], name: &str) -> bool {
                 if !else_body.is_empty() {
                     return statements_assign_return(then_body, name)
                         && statements_assign_return(else_body, name);
+                }
+            }
+            Statement::Selection {
+                cases, else_body, ..
+            } => {
+                if !else_body.is_empty()
+                    && statements_assign_return(else_body, name)
+                    && cases
+                        .iter()
+                        .all(|case| statements_assign_return(&case.body, name))
+                {
+                    return true;
                 }
             }
             _ => {}

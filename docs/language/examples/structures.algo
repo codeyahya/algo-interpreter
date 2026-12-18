@@ -1,0 +1,19 @@
+Algorithme StructuresDemo
+Types
+    Adresse = Struct
+        ville: chaine
+    FinStruct
+    Personne = Struct
+        nom: chaine
+        adresse: Adresse
+    FinStruct
+    Groupe = tableau[1..2] de Personne
+Variables
+    individu: Personne
+    personnes: Groupe
+Debut
+    individu.nom = "Ada"
+    individu.adresse.ville = "Lyon"
+    personnes[1] = individu
+    Ecrire(personnes[1].nom, personnes[1].adresse.ville)
+Fin

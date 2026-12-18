@@ -4,12 +4,27 @@ use crate::types::DeclaredType;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
     pub name: String,
+    pub constants: Vec<ConstantDeclaration>,
     pub type_declarations: Vec<ArrayTypeDeclaration>,
     pub struct_declarations: Vec<StructDeclaration>,
     pub variables: Vec<VariableDeclaration>,
     pub procedures: Vec<ProcedureDeclaration>,
     pub functions: Vec<FunctionDeclaration>,
     pub statements: Vec<Statement>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConstantDeclaration {
+    pub name: String,
+    pub value: Expression,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SelectionCase {
+    pub values: Vec<Expression>,
+    pub body: Vec<Statement>,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -110,10 +125,17 @@ pub enum Statement {
         else_body: Vec<Statement>,
         span: Span,
     },
+    Selection {
+        selector: Expression,
+        cases: Vec<SelectionCase>,
+        else_body: Vec<Statement>,
+        span: Span,
+    },
     ForStatement {
         variable: String,
         start: Expression,
         end: Expression,
+        step: Option<Expression>,
         body: Vec<Statement>,
         span: Span,
     },

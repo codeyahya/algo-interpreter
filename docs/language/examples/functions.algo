@@ -1,0 +1,23 @@
+Algorithme Fonctions
+Fonction Carre(n: entier): entier
+Debut
+    Carre = n * n
+FinFonction
+
+Fonction Fact(n: entier): entier
+Debut
+    Si n <= 1 Alors
+        Fact = 1
+    Sinon
+        Fact = n * Fact(n - 1)
+    FinSi
+FinFonction
+
+Procedure Afficher(value: entier)
+Debut
+    Ecrire(value)
+FinProcedure
+Debut
+    Afficher(Carre(4))
+    Ecrire(Fact(5))
+Fin

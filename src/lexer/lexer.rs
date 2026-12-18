@@ -277,6 +277,9 @@ impl<'a> Lexer<'a> {
                 | "FINPROCEDURE"
                 | "FINFONCTION"
                 | "VAR"
+                | "CONSTANTES"
+                | "SELON"
+                | "FINSELON"
         ) {
             TokenKind::Keyword
         } else {

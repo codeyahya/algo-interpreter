@@ -140,6 +140,25 @@ pub fn execute(
     working_directory: &Path,
 ) -> Result<(), Diagnostic> {
     let mut runtime = Runtime::new(program, working_directory);
+    for constant in &program.constants {
+        let value = evaluate(&constant.value, &mut runtime, io)?;
+        let ty = match &value {
+            Value::Integer(_) => DeclaredType::Simple(SimpleType::Integer),
+            Value::Real(_) => DeclaredType::Simple(SimpleType::Real),
+            Value::String(_) => DeclaredType::Simple(SimpleType::String),
+            Value::Boolean(_) => DeclaredType::Simple(SimpleType::Boolean),
+            Value::Character(_) => DeclaredType::Simple(SimpleType::Character),
+            _ => {
+                return Err(Diagnostic::type_error(
+                    "Constants must have scalar values",
+                    constant.span,
+                ));
+            }
+        };
+        runtime
+            .environment
+            .declare_constant(&constant.name, value, ty);
+    }
     for statement in &program.statements {
         execute_statement(statement, &mut runtime, io)?;
     }
@@ -324,13 +343,44 @@ fn execute_statement(
                 execute_block(else_body, runtime, io)
             }
         }
+        Statement::Selection {
+            selector,
+            cases,
+            else_body,
+            ..
+        } => {
+            let selected = evaluate(selector, runtime, io)?;
+            for case in cases {
+                let mut matched = false;
+                for value in &case.values {
+                    if evaluate(value, runtime, io)? == selected {
+                        matched = true;
+                        break;
+                    }
+                }
+                if matched {
+                    return execute_block(&case.body, runtime, io);
+                }
+            }
+            execute_block(else_body, runtime, io)
+        }
         Statement::ForStatement {
             variable,
             start,
             end,
+            step,
             body,
             span,
-        } => execute_for(variable, start, end, body, runtime, io, *span),
+        } => execute_for(
+            variable,
+            start,
+            end,
+            step.as_ref(),
+            body,
+            runtime,
+            io,
+            *span,
+        ),
         Statement::WhileStatement {
             condition,
             body,
@@ -547,6 +597,7 @@ fn execute_for(
     variable: &str,
     start: &Expression,
     end: &Expression,
+    step: Option<&Expression>,
     body: &[Statement],
     runtime: &mut Runtime,
     io: &mut dyn IOHandler,
@@ -560,8 +611,15 @@ fn execute_for(
             span,
         ));
     }
-    let (mut current, end) = match (evaluate(start, runtime, io)?, evaluate(end, runtime, io)?) {
-        (Value::Integer(start), Value::Integer(end)) => (start, end),
+    let (mut current, end, step) = match (
+        evaluate(start, runtime, io)?,
+        evaluate(end, runtime, io)?,
+        match step {
+            Some(step) => evaluate(step, runtime, io)?,
+            None => Value::Integer(1),
+        },
+    ) {
+        (Value::Integer(start), Value::Integer(end), Value::Integer(step)) => (start, end, step),
         _ => {
             return Err(Diagnostic::type_error(
                 "Pour loop boundaries must evaluate to entier",
@@ -569,16 +627,20 @@ fn execute_for(
             ));
         }
     };
-    while current <= end {
+    if step == 0 {
+        return Err(Diagnostic::runtime("Pour step cannot be zero", span));
+    }
+    while if step > 0 {
+        current <= end
+    } else {
+        current >= end
+    } {
         runtime
             .environment
             .assign(variable, Value::Integer(current), span)?;
         execute_block(body, runtime, io)?;
-        if current == end {
-            break;
-        }
         current = current
-            .checked_add(1)
+            .checked_add(step)
             .ok_or_else(|| Diagnostic::runtime("Pour loop integer overflow", span))?;
     }
     Ok(())

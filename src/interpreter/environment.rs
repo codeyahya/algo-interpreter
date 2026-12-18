@@ -2,7 +2,7 @@ use super::Value;
 use crate::diagnostics::Diagnostic;
 use crate::lexer::Span;
 use crate::types::{ArrayElementType, DeclaredType, SimpleType};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone)]
 pub struct Variable {
@@ -24,6 +24,7 @@ fn array_element_matches(element_type: &ArrayElementType, value: &Value) -> bool
 pub struct Environment {
     scopes: Vec<HashMap<String, Variable>>,
     aliases: Vec<HashMap<String, String>>,
+    constants: HashSet<String>,
 }
 
 impl Default for Environment {
@@ -31,6 +32,7 @@ impl Default for Environment {
         Self {
             scopes: vec![HashMap::new()],
             aliases: vec![HashMap::new()],
+            constants: HashSet::new(),
         }
     }
 }
@@ -99,6 +101,40 @@ impl Environment {
         }
     }
 
+    pub fn declare_constant(&mut self, name: &str, value: Value, declared_type: DeclaredType) {
+        self.scopes[0].insert(
+            name.to_string(),
+            Variable {
+                value,
+                declared_type,
+            },
+        );
+        self.constants.insert(name.to_string());
+    }
+
+    fn ensure_mutable(&self, name: &str, span: Span) -> Result<(), Diagnostic> {
+        let resolved = self.resolve_name(name);
+        let is_constant_binding = self
+            .scopes
+            .iter()
+            .rev()
+            .enumerate()
+            .find_map(|(depth, scope)| {
+                scope
+                    .contains_key(&resolved)
+                    .then_some(depth == self.scopes.len() - 1 && self.constants.contains(&resolved))
+            })
+            .unwrap_or(false);
+        if is_constant_binding {
+            Err(Diagnostic::runtime(
+                format!("Cannot modify constant '{}'", name),
+                span,
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn get(&self, name: &str, span: Span) -> Result<Value, Diagnostic> {
         let name = self.resolve_name(name);
         for scope in self.scopes.iter().rev() {
@@ -153,6 +189,7 @@ impl Environment {
         value: Value,
         span: Span,
     ) -> Result<(), Diagnostic> {
+        self.ensure_mutable(name, span)?;
         for scope in self.scopes.iter_mut().rev() {
             if let Some(variable) = scope.get_mut(name) {
                 let DeclaredType::Array(array_type) = &variable.declared_type else {
@@ -268,6 +305,7 @@ impl Environment {
     }
 
     pub fn assign(&mut self, name: &str, value: Value, span: Span) -> Result<(), Diagnostic> {
+        self.ensure_mutable(name, span)?;
         let name = self.resolve_name(name);
         for scope in self.scopes.iter_mut().rev() {
             if let Some(variable) = scope.get_mut(&name) {
@@ -381,6 +419,7 @@ impl Environment {
         value: Value,
         span: Span,
     ) -> Result<(), Diagnostic> {
+        self.ensure_mutable(name, span)?;
         for scope in self.scopes.iter_mut().rev() {
             if let Some(variable) = scope.get_mut(name) {
                 let DeclaredType::Array(array_type) = &variable.declared_type else {
@@ -489,6 +528,7 @@ impl Environment {
         value: Value,
         span: Span,
     ) -> Result<(), Diagnostic> {
+        self.ensure_mutable(name, span)?;
         for scope in self.scopes.iter_mut().rev() {
             if let Some(variable) = scope.get_mut(name) {
                 let Value::Struct(struct_value) = &mut variable.value else {

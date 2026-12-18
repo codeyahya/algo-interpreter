@@ -1,8 +1,8 @@
-use crate::ast::VariableName;
 use crate::ast::{ArrayTypeDeclaration, AssignmentTarget};
 use crate::ast::{
     BinaryOperator, Expression, Program, Statement, UnaryOperator, VariableDeclaration,
 };
+use crate::ast::{ConstantDeclaration, SelectionCase, VariableName};
 use crate::ast::{FunctionDeclaration, Parameter, ProcedureDeclaration};
 use crate::ast::{StructDeclaration, StructFieldDeclaration};
 use crate::diagnostics::Diagnostic;
@@ -91,7 +91,11 @@ impl Parser {
             ));
         }
         self.advance();
-        if !self.identifier() && !self.current().text.eq_ignore_ascii_case("Types") {
+        if !self.identifier()
+            && !["Types", "Constantes", "Variables"]
+                .iter()
+                .any(|word| self.current().text.eq_ignore_ascii_case(word))
+        {
             return Err(Diagnostic::parser(
                 "Expected a program name after 'Algorithme'",
                 self.current().span,
@@ -100,6 +104,34 @@ impl Parser {
         let name = self.advance().text.clone();
 
         self.skip_newlines();
+        let mut constants = Vec::new();
+        if self.keyword("Constantes") {
+            self.advance();
+            self.skip_newlines();
+            while !self.keyword("Types")
+                && !self.keyword("Variables")
+                && !self.keyword("Debut")
+                && !self.keyword("Procedure")
+                && !self.keyword("Fonction")
+                && !self.check(TokenKind::EndOfFile)
+            {
+                if !self.identifier() {
+                    return Err(Diagnostic::parser(
+                        "Expected a constant name",
+                        self.current().span,
+                    ));
+                }
+                let token = self.advance().clone();
+                self.consume(TokenKind::Equal, "Expected '=' after constant name")?;
+                let value = self.parse_expression()?;
+                constants.push(ConstantDeclaration {
+                    name: token.text,
+                    value,
+                    span: token.span,
+                });
+                self.skip_newlines();
+            }
+        }
         let mut type_declarations = Vec::new();
         let mut struct_declarations = Vec::new();
         if self.keyword("Types") {
@@ -217,6 +249,7 @@ impl Parser {
         }
         Ok(Program {
             name,
+            constants,
             type_declarations,
             struct_declarations,
             variables,
@@ -769,6 +802,80 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Result<Statement, Diagnostic> {
+        if self.keyword("Selon") {
+            let span = self.advance().span;
+            let selector = self.parse_expression()?;
+            if !self.keyword("Faire") {
+                return Err(Diagnostic::parser(
+                    "Expected 'Faire' after Selon selector",
+                    self.current().span,
+                ));
+            }
+            self.advance();
+            let mut cases = Vec::new();
+            let mut else_body = Vec::new();
+            loop {
+                self.skip_newlines();
+                if self.keyword("Sinon") {
+                    self.advance();
+                    self.skip_newlines();
+                    while !self.keyword("FinSelon") && !self.check(TokenKind::EndOfFile) {
+                        else_body.push(self.parse_statement()?);
+                        self.skip_newlines();
+                    }
+                    break;
+                }
+                if self.keyword("FinSelon") {
+                    break;
+                }
+                if self.check(TokenKind::EndOfFile) {
+                    return Err(Diagnostic::parser(
+                        "Expected 'FinSelon' to terminate Selon",
+                        self.current().span,
+                    ));
+                }
+                let case_span = self.current().span;
+                let mut values = vec![self.parse_expression()?];
+                while self.check(TokenKind::Comma) {
+                    self.advance();
+                    values.push(self.parse_expression()?);
+                }
+                self.consume(TokenKind::Colon, "Expected ':' after Selon case values")?;
+                self.skip_newlines();
+                let mut body = Vec::new();
+                while !self.keyword("Sinon")
+                    && !self.keyword("FinSelon")
+                    && !self.check(TokenKind::EndOfFile)
+                {
+                    if self.is_selection_case_start() {
+                        break;
+                    }
+                    body.push(self.parse_statement()?);
+                    self.skip_newlines();
+                }
+                cases.push(SelectionCase {
+                    values,
+                    body,
+                    span: case_span,
+                });
+            }
+            if !self.keyword("FinSelon") {
+                return Err(Diagnostic::parser(
+                    "Expected 'FinSelon' to terminate Selon",
+                    self.current().span,
+                ));
+            }
+            if cases.is_empty() {
+                return Err(Diagnostic::parser("Selon requires at least one case", span));
+            }
+            self.advance();
+            return Ok(Statement::Selection {
+                selector,
+                cases,
+                else_body,
+                span,
+            });
+        }
         if self.keyword("Ouvrir") {
             let span = self.advance().span;
             self.consume(TokenKind::LeftParen, "Expected '(' after 'Ouvrir'")?;
@@ -985,6 +1092,34 @@ impl Parser {
             }
             self.advance();
             let end = self.parse_expression()?;
+            let step = if self.check(TokenKind::LeftParen) {
+                self.advance();
+                if !self.keyword("pas") {
+                    return Err(Diagnostic::parser(
+                        "Expected 'pas' in Pour step clause",
+                        self.current().span,
+                    ));
+                }
+                self.advance();
+                if !self.check(TokenKind::Equal) {
+                    return Err(Diagnostic::parser(
+                        "Expected '=' after 'pas'",
+                        self.current().span,
+                    ));
+                }
+                self.advance();
+                let step = self.parse_expression()?;
+                if !self.check(TokenKind::RightParen) {
+                    return Err(Diagnostic::parser(
+                        "Expected ')' after Pour step expression",
+                        self.current().span,
+                    ));
+                }
+                self.advance();
+                Some(step)
+            } else {
+                None
+            };
             if !self.keyword("Faire") {
                 return Err(Diagnostic::parser(
                     "Expected 'faire' after the Pour loop boundary",
@@ -1005,6 +1140,7 @@ impl Parser {
                 variable,
                 start,
                 end,
+                step,
                 body,
                 span,
             });
@@ -1176,6 +1312,20 @@ impl Parser {
             value,
             span,
         })
+    }
+
+    fn is_selection_case_start(&self) -> bool {
+        let mut i = self.index;
+        while i < self.tokens.len()
+            && self.tokens[i].kind != TokenKind::Newline
+            && self.tokens[i].kind != TokenKind::EndOfFile
+        {
+            if self.tokens[i].kind == TokenKind::Colon {
+                return true;
+            }
+            i += 1;
+        }
+        false
     }
 
     fn parse_block_until(

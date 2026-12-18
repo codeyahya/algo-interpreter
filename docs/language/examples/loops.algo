@@ -1,0 +1,28 @@
+Algorithme Boucles
+Variables
+    a, i, j: entier
+    continuer: booleen
+    compteur: entier
+Debut
+    Pour a de 1 a 10 faire
+        Ecrire(a)
+    FinPour
+    Ecrire()
+    Pour i de 1 a 10 (pas = 2) faire
+        Ecrire(i)
+    FinPour
+    Ecrire()
+    Pour j de 5 a 1 (pas = -1) faire
+        Ecrire(j)
+    FinPour
+    Ecrire()
+    continuer = vrai
+    TantQue continuer faire
+        continuer = faux
+    FinTantQue
+    compteur = 0
+    Repeter
+        compteur = compteur + 1
+    Jusqu'a compteur == 3
+    Ecrire(compteur)
+Fin

@@ -1,0 +1,13 @@
+Algorithme Tableaux
+Variables
+    valeurs: tableau[1..3] de entier
+    matrice: tableau[1..2, -1..0] de entier
+Debut
+    valeurs[1] = 3
+    valeurs[2] = 1
+    valeurs[3] = 2
+    matrice[2, -1] = 7
+    Ecrire(somme(valeurs), matrice[2, -1])
+    valeurs = trier(valeurs)
+    Ecrire(valeurs[1])
+Fin

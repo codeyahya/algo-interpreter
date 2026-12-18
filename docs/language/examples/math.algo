@@ -1,0 +1,5 @@
+Algorithme Mathematiques
+Debut
+    Ecrire(racine(9), sin(0), pi())
+    Ecrire(alea(1, 4))
+Fin

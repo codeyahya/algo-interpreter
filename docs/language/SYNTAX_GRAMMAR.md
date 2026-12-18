@@ -3,10 +3,11 @@
 This EBNF follows `src/parser/parser.rs`; it omits whitespace and token-span details. Keywords are matched case-insensitively. Newlines and semicolons separate statements/declarations. **Implemented and verified** forms are supported; type dependencies in `Types` are declaration-order sensitive.
 
 ```ebnf
-program       = newline*, "Algorithme", identifier, newline*, [types_section],
+program       = newline*, "Algorithme", identifier, newline*, [constants_section], [types_section],
                 [variables_section], { procedure | function }, "Debut",
                 { statement }, "Fin", newline*, EOF ;
 types_section = "Types", newline*, { struct_decl, newline* | array_type_decl, newline* } ;
+constants_section = "Constantes", newline+, { identifier, "=", expression, newline+ } ;
 variables_section = "Variables", newline*, { variable_decl, newline* } ;
 struct_decl   = identifier, "=", "Struct", newline+, { field_decl }, "FinStruct" ;
 field_decl    = identifier, ":", type ;
@@ -29,7 +30,7 @@ parameter_group = ["var"], identifier, { ",", identifier }, ":", type ;
 return_type   = simple_type | declared_struct | declared_array | "tableau", array_spec ;
 local_variables = "Variables", newline+, { variable_decl } ;
 
-statement     = assignment | write | input | if_stmt | for_stmt | while_stmt
+statement     = assignment | write | input | if_stmt | selon_stmt | for_stmt | while_stmt
               | repeat_stmt | procedure_call | file_stmt ;
 assignment   = lvalue, "=", expression ;
 lvalue        = identifier, [ array_indexes ], [ ".", identifier, { ".", identifier } ] ;
@@ -39,7 +40,10 @@ write         = "Ecrire", "(", [expression, { ",", expression }], ")" ;
 input         = "Lire", "(", lvalue, ")" ;
 if_stmt       = "Si", expression, "Alors", { statement },
                 ["Sinon", { statement }], "FinSi" ;
-for_stmt      = "Pour", identifier, "De", expression, "A", expression, "Faire",
+selon_stmt    = "Selon", expression, "Faire", { case_clause }, ["Sinon", { statement }], "FinSelon" ;
+case_clause   = expression, { ",", expression }, ":", { statement } ;
+for_stmt      = "Pour", identifier, "De", expression, "A", expression,
+                [ "(", "pas", "=", expression, ")" ], "Faire",
                 { statement }, "FinPour" ;
 while_stmt    = "TantQue", expression, "Faire", { statement }, "FinTantQue" ;
 repeat_stmt   = "Repeter", { statement }, ("Jusqua" | "Jusqu'a"), expression ;

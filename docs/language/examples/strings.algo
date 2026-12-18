@@ -1,0 +1,10 @@
+Algorithme Chaines
+Variables
+    texte: chaine
+    lettre: caractere
+Debut
+    texte = "Bonjour"
+    lettre = 'A'
+    Ecrire(long(texte), copy(texte, 2, 3), position("jour", texte))
+    Ecrire(majus(texte), texte + lettre)
+Fin

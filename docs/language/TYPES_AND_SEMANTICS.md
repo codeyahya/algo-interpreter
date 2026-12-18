@@ -12,6 +12,10 @@ All supported core behavior in this page is **Implemented and verified** unless 
 
 ## Values and conversions
 
+`Constantes` appears before `Types` and `Variables`. Each `name = expression` initializer infers a scalar type and can refer to earlier constants. Constants are visible globally and immutable; assignment, aggregate mutation, or passing one to a `var` parameter is rejected.
+
+`Selon selector Faire` compares its selector once against case expressions in order. The first matching case runs, with no fall-through; optional `Sinon` runs when none match. Case labels must have the selector's exact scalar type and must be unique within the selection.
+
 `entier` is signed 64-bit integer; `reel` is 64-bit floating point; `booleen` has `vrai`/`faux`; `chaine` is a Unicode string; `caractere` is one Unicode scalar value. Empty and multi-character quoted literals are strings; exactly one scalar is a character, regardless of quote style.
 
 Variables initialize to `0`, `0.0`, `faux`, empty string, NUL character, or recursively initialized aggregate values. Array primitive elements are the exception: they are uninitialized until assigned, and reading one is a runtime error.
@@ -43,5 +47,5 @@ Procedures perform statements and return no value. Functions have a declared sim
 ## Unsupported / partial
 
 - **Partially implemented:** Structures permit earlier-declared structures and arrays in fields; forward type references and recursive structures are not available because declarations are resolved in order.
-- **Unsupported:** constants, modules/imports, exceptions, dynamic arrays, hash maps, user-defined operators, class inheritance, reference parameters beyond `var` variables, `Retourner`, and standard-library APIs beyond the documented built-ins and file subsystem.
-- **Unsupported:** descending `Pour` syntax and `<>` inequality. Use an ascending loop and `#`, respectively.
+- **Unsupported:** aggregate constants, modules/imports, exceptions, dynamic arrays, hash maps, user-defined operators, class inheritance, reference parameters beyond `var` variables, `Retourner`, and standard-library APIs beyond the documented built-ins and file subsystem.
+- **Unsupported:** `<>` inequality. Use `#`.

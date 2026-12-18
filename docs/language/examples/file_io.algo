@@ -1,0 +1,31 @@
+Algorithme Fichiers
+Types
+    Personne = Struct
+        nom: chaine
+        age: entier
+    FinStruct
+Variables
+    texte: Fichier texte
+    fichierBin: Fichier binaire de Personne
+    ligne: chaine
+    personne: Personne
+Debut
+    texte = "docs_text.txt"
+    Ouvrir(texte, W)
+    ecrire(texte, "Bonjour" + "\n" + "Algo")
+    Fermer(texte)
+    Ouvrir(texte, L)
+    lire_ligne(texte, ligne)
+    Ecrire(ligne)
+    Fermer(texte)
+
+    personne.nom = "Ada"
+    personne.age = 12
+    Ouvrir(fichierBin, W)
+    ecrire(fichierBin, personne)
+    Fermer(fichierBin)
+    Ouvrir(fichierBin, L)
+    lire(fichierBin, personne)
+    Ecrire(personne.nom, personne.age)
+    Fermer(fichierBin)
+Fin

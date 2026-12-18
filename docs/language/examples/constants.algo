@@ -1,0 +1,18 @@
+Algorithme ConstantesExemple
+Constantes
+    Pi = 3.14
+    Rayon = 2
+    Diametre = Rayon * 2
+    Message = "Constantes Algo"
+    Disponible = vrai
+    Marque = 'A'
+Variables
+    surface: reel
+Debut
+    surface = Pi * Rayon * Rayon
+    Ecrire(Message)
+    Ecrire("diametre:", Diametre)
+    Ecrire("surface:", surface)
+    Ecrire("disponible:", Disponible)
+    Ecrire("marque:", Marque)
+Fin

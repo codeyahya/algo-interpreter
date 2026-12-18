@@ -6,6 +6,8 @@ This file is a concise index and syntax summary. The implementation-audited refe
 
 ```text
 Algorithme Name
+Constantes
+    Max = 10
 Types
     Tableau = tableau[1..10] de entier
 Variables
@@ -16,7 +18,7 @@ Debut
 Fin
 ```
 
-`Types` and `Variables` are optional. Procedure and function declarations appear before main `Debut`. Keywords are case-insensitive; variable and procedure/function names are case-sensitive; structure field/type lookup is case-insensitive. Statements are separated by newlines or semicolons.
+`Constantes`, `Types`, and `Variables` are optional and appear in that order. Constants infer immutable scalar values from expressions. Procedure and function declarations appear before main `Debut`. Keywords are case-insensitive; variable and procedure/function names are case-sensitive; structure field/type lookup is case-insensitive. Statements are separated by newlines or semicolons.
 
 ## Core syntax
 
@@ -24,7 +26,7 @@ Types: `entier`, `reel`, `chaine`, `booleen`, `caractere`; fixed arrays `tableau
 
 Assignment: `x = expression`. Comparisons: `==`, `#`, `<`, `>`, `<=`, `>=`. Arithmetic: `+ - * ^ / div % mod`; `/` and `div` are integer division, `%` and `mod` integer remainder. Boolean operators: `et`, `ou`, `non`. `<>` is not supported.
 
-Control flow: `Si ... Alors ... [Sinon ...] FinSi`; ascending inclusive `Pour i de start a end faire ... FinPour`; `TantQue ... faire ... FinTantQue`; `Repeter ... Jusqu'a condition` (also `Jusqua`). Console I/O uses `Ecrire(...)` and `Lire(mutable_value)`.
+Control flow: `Si ... Alors ... [Sinon ...] FinSi`; `Selon selector Faire value[, value] : statements [Sinon ...] FinSelon`; ascending/descending inclusive `Pour i de start a end [(pas = step)] faire ... FinPour`; `TantQue ... faire ... FinTantQue`; `Repeter ... Jusqu'a condition` (also `Jusqua`). Console I/O uses `Ecrire(...)` and `Lire(mutable_value)`.
 
 Functions return by assigning to their exact name. `var` parameters alias a caller variable. Array bounds are inclusive and array indexing is bounds-checked. Nested structure field paths are supported. File modes are uppercase `W`, `L`, `A`.
 

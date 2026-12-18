@@ -1,0 +1,11 @@
+Algorithme VariablesDemo
+Variables
+    nombre: entier
+    actif: booleen
+    lettre: caractere
+Debut
+    nombre = 42
+    actif = vrai
+    lettre = 'A'
+    Ecrire(nombre, actif, lettre)
+Fin

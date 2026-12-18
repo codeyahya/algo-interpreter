@@ -6,7 +6,7 @@ This documentation describes the implemented Algo interpreter in this repository
 
 - Learners: read [Language Reference](LANGUAGE_REFERENCE.md), then [Examples](EXAMPLES.md).
 - AI code generators: begin with [AI Guide](AI_GUIDE.md); consult [Syntax Grammar](SYNTAX_GRAMMAR.md), [Types and Semantics](TYPES_AND_SEMANTICS.md), [Built-ins](BUILTINS_REFERENCE.md), and [File I/O](FILE_IO.md) for details.
-- Runnable source examples are in [`examples/`](examples/).
+- Runnable source examples are in [`examples/`](examples/), including new [`Constantes`](examples/constants.algo) and [`Selon`](examples/selon_months.algo), [`calculator`](examples/selon_calculator.algo) examples.
 
 ## Documents
 

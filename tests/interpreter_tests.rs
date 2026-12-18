@@ -872,6 +872,254 @@ Fin
 }
 
 #[test]
+fn for_loop_supports_positive_and_negative_steps() {
+    let source = r#"
+Algorithme SteppedFor
+Variables
+    i, pas: entier
+Debut
+    Pour i de 1 a 10 (pas = 2) faire
+        Ecrire(i)
+    FinPour
+    Pour i de 10 a 0 (PAS = -2) faire
+        Ecrire(i)
+    FinPour
+    pas = 3
+    Pour i de 1 + 1 a 10 (pas = pas) faire
+        Ecrire(i)
+    FinPour
+Fin
+"#;
+    assert_eq!(
+        run(source).unwrap(),
+        vec![
+            "1", "3", "5", "7", "9", "10", "8", "6", "4", "2", "0", "2", "5", "8"
+        ]
+    );
+}
+
+#[test]
+fn for_loop_rejects_zero_step_and_accepts_away_direction_as_empty() {
+    let zero = r#"
+Algorithme ZeroStep
+Variables
+    i: entier
+Debut
+    Pour i de 1 a 3 (pas = 0) faire
+        Ecrire(i)
+    FinPour
+Fin
+"#;
+    assert!(
+        run(zero)
+            .unwrap_err()
+            .message
+            .contains("step cannot be zero")
+    );
+
+    let away = r#"
+Algorithme AwayStep
+Variables
+    i: entier
+Debut
+    Pour i de 1 a 3 (pas = -1) faire
+        Ecrire(i)
+    FinPour
+    Ecrire("done")
+Fin
+"#;
+    assert_eq!(run(away).unwrap(), vec!["done"]);
+}
+
+#[test]
+fn constants_are_inferred_visible_and_immutable() {
+    let source = r#"
+Algorithme Constants
+Constantes
+    Base = 4
+    Double = Base * 2
+    Message = "ok"
+    Actif = vrai
+Variables
+    i: entier
+Debut
+    Si Actif Alors
+        Pour i de 1 a Double faire
+            Ecrire(i)
+        FinPour
+    FinSi
+    Ecrire(Message)
+Fin
+"#;
+    assert_eq!(
+        run(source).unwrap(),
+        vec!["1", "2", "3", "4", "5", "6", "7", "8", "ok"]
+    );
+
+    let assignment = "Algorithme C\nConstantes\n    X = 1\nDebut\n    X = 2\nFin";
+    assert!(run(assignment).unwrap_err().message.contains("constant"));
+
+    let duplicate = "Algorithme C\nConstantes\n    X = 1\n    X = 2\nDebut\nFin";
+    assert!(algo::parse_source(duplicate).is_ok());
+    assert!(
+        analyze(&algo::parse_source(duplicate).unwrap())
+            .iter()
+            .any(|d| d.message.contains("Duplicate"))
+    );
+
+    let shadow = r#"
+Algorithme Shadow
+Constantes
+    Value = 10
+Procedure Local()
+Variables
+    Value: entier
+Debut
+    Value = 2
+    Ecrire(Value)
+FinProcedure
+Debut
+    Local()
+    Ecrire(Value)
+Fin
+"#;
+    assert_eq!(run_checked(shadow).unwrap(), vec!["2", "10"]);
+}
+
+#[test]
+fn selon_selects_first_matching_integer_case_and_optional_else() {
+    let source = r#"
+Algorithme SelonInteger
+Variables
+    n: entier
+Debut
+    n = 3
+    Selon n Faire
+        1 : Ecrire("one")
+        2, 3, 4 : Ecrire("few")
+    Sinon
+        Ecrire("other")
+    FinSelon
+    Selon 9 Faire
+        1 : Ecrire("unreachable")
+    FinSelon
+    Ecrire("done")
+Fin
+"#;
+    assert_eq!(run(source).unwrap(), vec!["few", "done"]);
+}
+
+#[test]
+fn selon_supports_character_cases_and_nested_selection() {
+    let source = r#"
+Algorithme SelonCharacter
+Variables
+    operation: caractere
+Debut
+    operation = "+"
+    Selon operation Faire
+        "+" : Selon operation Faire
+            "+" : Ecrire("addition")
+        FinSelon
+        "-" : Ecrire("subtraction")
+    Sinon
+        Ecrire("invalid")
+    FinSelon
+Fin
+"#;
+    assert_eq!(run(source).unwrap(), vec!["addition"]);
+}
+
+#[test]
+fn selon_can_return_from_a_function_when_every_path_assigns() {
+    let source = r#"
+Algorithme SelonFunction
+Fonction Mois(n: entier): chaine
+Debut
+    Selon n Faire
+        1 : Mois = "janvier"
+        2 : Mois = "fevrier"
+    Sinon
+        Mois = "inconnu"
+    FinSelon
+FinFonction
+Debut
+    Ecrire(Mois(2))
+Fin
+"#;
+    assert_eq!(run_checked(source).unwrap(), vec!["fevrier"]);
+}
+
+#[test]
+fn selon_reports_duplicate_and_incompatible_case_labels() {
+    let duplicate =
+        "Algorithme S\nDebut\nSelon 1 Faire\n1, 2 : Ecrire(1)\n2 : Ecrire(2)\nFinSelon\nFin";
+    let diagnostics = analyze(&algo::parse_source(duplicate).unwrap());
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("Duplicate Selon"))
+    );
+    let incompatible = "Algorithme S\nDebut\nSelon 1 Faire\n\"one\" : Ecrire(1)\nFinSelon\nFin";
+    let diagnostics = analyze(&algo::parse_source(incompatible).unwrap());
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("incompatible with selector"))
+    );
+}
+
+#[test]
+fn selon_evaluates_selector_once_and_handles_calculator_division_by_zero() {
+    let source = r#"
+Algorithme Calculatrice
+Variables
+    calls, a, b: entier
+Fonction Selectionner(): caractere
+Debut
+    calls = calls + 1
+    Selectionner = "/"
+FinFonction
+Debut
+    calls = 0
+    Selon Selectionner() Faire
+        "+" : Ecrire("addition")
+        "/" : Si b == 0 Alors
+                Ecrire("division par zero")
+            Sinon
+                Ecrire(a / b)
+            FinSi
+    Sinon
+        Ecrire("operateur errone")
+    FinSelon
+    Ecrire(calls)
+Fin
+"#;
+    assert_eq!(run_checked(source).unwrap(), vec!["division par zero", "1"]);
+}
+
+#[test]
+fn constants_cannot_be_passed_as_var_arguments() {
+    let source = r#"
+Algorithme ConstantVar
+Constantes
+    X = 1
+Procedure Muter(var n: entier)
+Debut
+    n = 2
+FinProcedure
+Debut
+    Muter(X)
+Fin
+"#;
+    let diagnostic = run_checked(source).unwrap_err();
+    assert!(
+        diagnostic.message.contains("Constant cannot be passed"),
+        "{diagnostic:?}"
+    );
+}
+
+#[test]
 fn rejects_for_loop_with_non_integer_variable_or_boundaries() {
     let bad_variable = r#"
 Algorithme BadFor
