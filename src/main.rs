@@ -1,4 +1,4 @@
-use algo::{Diagnostic, execute_in_directory, lexer::Lexer, parser::Parser, semantic::analyze};
+use algo::{Diagnostic, execute_in_directory, modules::load_program, semantic::analyze};
 use std::{env, fs, path::Path};
 
 enum DiagnosticsFormat {
@@ -196,18 +196,20 @@ fn run(
     format: DiagnosticsFormat,
 ) -> Result<(), ()> {
     let result = (|| -> Result<(), Vec<Diagnostic>> {
-        let tokens = Lexer::new(source)
-            .tokenize()
-            .map_err(|d| vec![d.with_filename(path)])?;
-        let program = Parser::new(tokens)
-            .parse()
-            .map_err(|d| vec![d.with_filename(path)])?;
-        let mut diagnostics = analyze(&program);
+        let loaded = load_program(Path::new(path)).map_err(|d| vec![d])?;
+        let program = &loaded.program;
+        let mut diagnostics = analyze(program);
+        for diagnostic in &mut diagnostics {
+            if let Some(file) = loaded.sources.get(diagnostic.span.source_id as usize) {
+                diagnostic.filename = Some(file.path.display().to_string());
+            }
+        }
         if !diagnostics.is_empty() {
-            diagnostics = diagnostics
-                .into_iter()
-                .map(|d| d.with_filename(path))
-                .collect();
+            for diagnostic in &mut diagnostics {
+                if diagnostic.filename.is_none() {
+                    diagnostic.filename = Some(path.to_string());
+                }
+            }
             return Err(diagnostics);
         }
         if !check_only {
@@ -217,7 +219,14 @@ fn run(
                     .filter(|p| !p.as_os_str().is_empty())
                     .unwrap_or(Path::new("."))
             });
-            execute_in_directory(&program, directory).map_err(|d| vec![d.with_filename(path)])?;
+            execute_in_directory(program, directory).map_err(|mut d| {
+                if let Some(file) = loaded.sources.get(d.span.source_id as usize) {
+                    d.filename = Some(file.path.display().to_string());
+                } else {
+                    d.filename = Some(path.to_string());
+                }
+                vec![d]
+            })?;
         }
         Ok(())
     })();
@@ -227,7 +236,12 @@ fn run(
             match format {
                 DiagnosticsFormat::Human => {
                     for d in diagnostics {
-                        eprintln!("{}", d.render(source));
+                        let diagnostic_source = d
+                            .filename
+                            .as_deref()
+                            .and_then(|name| fs::read_to_string(name).ok())
+                            .unwrap_or_else(|| source.to_string());
+                        eprintln!("{}", d.render(&diagnostic_source));
                     }
                 }
                 DiagnosticsFormat::Json => {
@@ -247,12 +261,25 @@ fn fail_argument(message: &str) -> ! {
 fn json_diagnostics(diagnostics: &[Diagnostic], source: &str, filename: &str) -> String {
     let mut entries = Vec::new();
     for d in diagnostics {
-        let offset = d.span.start.min(source.len());
-        let line = source[..offset].chars().filter(|&c| c == '\n').count() + 1;
-        let start = source[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let diagnostic_source = d
+            .filename
+            .as_deref()
+            .and_then(|path| fs::read_to_string(path).ok())
+            .unwrap_or_else(|| source.to_string());
+        let diagnostic_filename = d.filename.as_deref().unwrap_or(filename);
+        let offset = d.span.start.min(diagnostic_source.len());
+        let line = diagnostic_source[..offset]
+            .chars()
+            .filter(|&c| c == '\n')
+            .count()
+            + 1;
+        let start = diagnostic_source[..offset]
+            .rfind('\n')
+            .map(|i| i + 1)
+            .unwrap_or(0);
         let column = offset.saturating_sub(start) + 1;
-        let source_line = source.lines().nth(line - 1).unwrap_or("");
-        entries.push(format!("{{\"category\":\"{}\",\"message\":\"{}\",\"filename\":\"{}\",\"line\":{},\"column\":{},\"sourceLine\":\"{}\"}}", escape(d.category), escape(&d.message), escape(filename), line, column, escape(source_line)));
+        let source_line = diagnostic_source.lines().nth(line - 1).unwrap_or("");
+        entries.push(format!("{{\"category\":\"{}\",\"message\":\"{}\",\"filename\":\"{}\",\"line\":{},\"column\":{},\"sourceLine\":\"{}\"}}", escape(d.category), escape(&d.message), escape(diagnostic_filename), line, column, escape(source_line)));
     }
     format!("[{}]", entries.join(","))
 }

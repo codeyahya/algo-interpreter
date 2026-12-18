@@ -139,6 +139,12 @@ pub fn execute(
     io: &mut dyn IOHandler,
     working_directory: &Path,
 ) -> Result<(), Diagnostic> {
+    if let Some(import) = program.imports.first() {
+        return Err(Diagnostic::import(
+            "Importer declarations require path-aware module loading",
+            import.span,
+        ));
+    }
     let mut runtime = Runtime::new(program, working_directory);
     for constant in &program.constants {
         let value = evaluate(&constant.value, &mut runtime, io)?;
@@ -267,7 +273,10 @@ fn execute_statement(
         }
         Statement::Write { arguments, span } => {
             if arguments.len() == 2 {
-                if let Expression::Variable(file_name) = &arguments[0] {
+                if let Expression::Variable {
+                    name: file_name, ..
+                } = &arguments[0]
+                {
                     if let Ok(DeclaredType::TextFile) =
                         runtime.environment.declared_type(file_name, *span)
                     {
@@ -363,6 +372,40 @@ fn execute_statement(
                 }
             }
             execute_block(else_body, runtime, io)
+        }
+        Statement::TryCatch {
+            try_body,
+            catch_body,
+            finally_body,
+            ..
+        } => {
+            let mut pending = match execute_block(try_body, runtime, io) {
+                Ok(()) => None,
+                Err(error) if error.is_catchable_runtime() => {
+                    if let Some(catcher) = catch_body {
+                        execute_block(catcher, runtime, io).err()
+                    } else {
+                        Some(error)
+                    }
+                }
+                Err(error) => Some(error),
+            };
+            if let Some(finalizer) = finally_body {
+                if let Err(cleanup_error) = execute_block(finalizer, runtime, io) {
+                    if let Some(original) = pending.as_mut() {
+                        original.message.push_str(&format!(
+                            "; Finalement also failed: {}",
+                            cleanup_error.message
+                        ));
+                    } else {
+                        pending = Some(cleanup_error);
+                    }
+                }
+            }
+            match pending {
+                Some(error) => Err(error),
+                None => Ok(()),
+            }
         }
         Statement::ForStatement {
             variable,
@@ -677,7 +720,7 @@ fn call_procedure(
     }
     let mut argument_values = Vec::new();
     for (parameter, argument) in procedure.parameters.iter().zip(arguments) {
-        if parameter.by_reference && !matches!(argument, Expression::Variable(_)) {
+        if parameter.by_reference && !matches!(argument, Expression::Variable { .. }) {
             return Err(Diagnostic::runtime(
                 "A var parameter requires a mutable variable argument",
                 argument.span(),
@@ -705,7 +748,7 @@ fn call_procedure(
             ));
         }
         if parameter.by_reference {
-            let Expression::Variable(target) = argument else {
+            let Expression::Variable { name: target, .. } = argument else {
                 unreachable!()
             };
             runtime.environment.bind_alias(&parameter.name, target);
@@ -764,7 +807,7 @@ fn call_function(
     }
     let mut argument_values = Vec::new();
     for (parameter, argument) in function.parameters.iter().zip(arguments) {
-        if parameter.by_reference && !matches!(argument, Expression::Variable(_)) {
+        if parameter.by_reference && !matches!(argument, Expression::Variable { .. }) {
             return Err(Diagnostic::runtime(
                 "A var parameter requires a mutable variable argument",
                 argument.span(),
@@ -792,7 +835,7 @@ fn call_function(
             ));
         }
         if parameter.by_reference {
-            let Expression::Variable(target) = argument else {
+            let Expression::Variable { name: target, .. } = argument else {
                 unreachable!()
             };
             runtime.environment.bind_alias(&parameter.name, target);
@@ -1185,10 +1228,7 @@ fn evaluate(
         Expression::String(value) => Ok(Value::String(value.clone())),
         Expression::Boolean(value) => Ok(Value::Boolean(*value)),
         Expression::Character(value) => Ok(Value::Character(*value)),
-        Expression::Variable(name) => {
-            let span = expression.span();
-            runtime.environment.get(name, span)
-        }
+        Expression::Variable { name, span } => runtime.environment.get(name, *span),
         Expression::StructField { name, field, span } => {
             runtime.environment.get_struct_field(name, field, *span)
         }
@@ -1428,7 +1468,7 @@ fn execute_mutating_builtin(
     let mut target_name = None;
     for (index, argument) in arguments.iter().enumerate() {
         if index == target_index {
-            let Expression::Variable(variable) = argument else {
+            let Expression::Variable { name: variable, .. } = argument else {
                 return Err(Diagnostic::type_error(
                     format!(
                         "Built-in '{}' requires a mutable chaine variable as its destination",

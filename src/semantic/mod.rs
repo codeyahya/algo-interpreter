@@ -3,7 +3,7 @@ use crate::ast::{AssignmentTarget, BinaryOperator, Expression, Program, Statemen
 fn is_mutable_lvalue(expression: &Expression) -> bool {
     matches!(
         expression,
-        Expression::Variable(_)
+        Expression::Variable { .. }
             | Expression::ArrayAccess { .. }
             | Expression::StructField { .. }
             | Expression::ArrayElementField { .. }
@@ -117,6 +117,7 @@ impl SemanticAnalyzer {
                     span,
                     filename: None,
                 },
+                "Import error" => Diagnostic::import(message, span),
                 _ => Diagnostic::runtime(message, span),
             };
             self.diagnostics.push(diagnostic);
@@ -247,7 +248,7 @@ impl SemanticAnalyzer {
             Expression::String(_) => Some(SemanticType::String),
             Expression::Boolean(_) => Some(SemanticType::Boolean),
             Expression::Character(_) => Some(SemanticType::Character),
-            Expression::Variable(name) => {
+            Expression::Variable { name, .. } => {
                 if let Some(type_name) = self.variable(scopes, name) {
                     Some(type_name)
                 } else {
@@ -695,13 +696,13 @@ impl SemanticAnalyzer {
             if parameter.by_reference
                 && arguments.get(index).is_some_and(|arg| {
                     !is_mutable_lvalue(arg)
-                        || matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n))
+                        || matches!(arg, Expression::Variable { name: n, .. } if self.is_constant(scopes, n))
                 })
             {
                 self.add(
                     "Semantic error",
                     if arguments.get(index).is_some_and(
-                        |arg| matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n)),
+                        |arg| matches!(arg, Expression::Variable { name: n, .. } if self.is_constant(scopes, n)),
                     ) {
                         format!("Constant cannot be passed to var parameter of '{}'", name)
                     } else {
@@ -807,7 +808,7 @@ impl SemanticAnalyzer {
         function_name: Option<&str>,
         span: crate::lexer::Span,
     ) {
-        let Expression::Variable(variable) = argument else {
+        let Expression::Variable { name: variable, .. } = argument else {
             let _ = self.expression(argument, scopes, function_name);
             self.add(
                 "Type error",
@@ -1127,6 +1128,20 @@ impl SemanticAnalyzer {
                 }
                 self.statements(else_body, scopes, function_name);
             }
+            Statement::TryCatch {
+                try_body,
+                catch_body,
+                finally_body,
+                ..
+            } => {
+                self.statements(try_body, scopes, function_name);
+                if let Some(body) = catch_body {
+                    self.statements(body, scopes, function_name);
+                }
+                if let Some(body) = finally_body {
+                    self.statements(body, scopes, function_name);
+                }
+            }
             Statement::ForStatement {
                 variable,
                 start,
@@ -1229,7 +1244,10 @@ impl SemanticAnalyzer {
                     );
                 }
                 let expression = match target {
-                    AssignmentTarget::Variable(name) => Expression::Variable(name.clone()),
+                    AssignmentTarget::Variable(name) => Expression::Variable {
+                        name: name.clone(),
+                        span: *span,
+                    },
                     AssignmentTarget::ArrayElement {
                         name,
                         indexes,
@@ -1323,11 +1341,11 @@ impl SemanticAnalyzer {
                 for (index, parameter) in procedure.parameters.iter().enumerate() {
                     if parameter.by_reference && arguments.get(index).is_some_and(|arg| {
                         !is_mutable_lvalue(arg)
-                            || matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n))
+                            || matches!(arg, Expression::Variable { name: n, .. } if self.is_constant(scopes, n))
                     }) {
                         self.add(
                             "Semantic error",
-                            if arguments.get(index).is_some_and(|arg| matches!(arg, Expression::Variable(n) if self.is_constant(scopes, n))) { format!("Constant cannot be passed to var parameter of '{}'", name) } else { format!("Argument {} for '{}' must be a mutable lvalue for var parameter", index + 1, name) },
+                            if arguments.get(index).is_some_and(|arg| matches!(arg, Expression::Variable { name: n, .. } if self.is_constant(scopes, n))) { format!("Constant cannot be passed to var parameter of '{}'", name) } else { format!("Argument {} for '{}' must be a mutable lvalue for var parameter", index + 1, name) },
                             arguments[index].span(),
                         );
                     }
@@ -1471,11 +1489,29 @@ impl SemanticAnalyzer {
 
 pub fn analyze(program: &Program) -> Vec<Diagnostic> {
     let mut analyzer = SemanticAnalyzer::new();
-    for declaration in &program.type_declarations {
-        analyzer.array_types.insert(
-            declaration.name.to_ascii_lowercase(),
-            declaration.array_type.clone(),
+    for import in &program.imports {
+        analyzer.add(
+            "Import error",
+            format!(
+                "Importer '{}' requires path-aware module loading before analysis",
+                import.path
+            ),
+            import.span,
         );
+    }
+    for declaration in &program.type_declarations {
+        let key = declaration.name.to_ascii_lowercase();
+        if analyzer.array_types.contains_key(&key) || analyzer.struct_types.contains_key(&key) {
+            analyzer.add(
+                "Semantic error",
+                format!("Duplicate type declaration '{}'", declaration.name),
+                declaration.span,
+            );
+        } else {
+            analyzer
+                .array_types
+                .insert(key, declaration.array_type.clone());
+        }
     }
     for declaration in &program.struct_declarations {
         let fields = declaration
@@ -1483,9 +1519,16 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
             .iter()
             .map(|field| (field.name.clone(), field.type_name.clone(), field.span))
             .collect();
-        analyzer
-            .struct_types
-            .insert(declaration.name.to_ascii_lowercase(), fields);
+        let key = declaration.name.to_ascii_lowercase();
+        if analyzer.struct_types.contains_key(&key) || analyzer.array_types.contains_key(&key) {
+            analyzer.add(
+                "Semantic error",
+                format!("Duplicate type declaration '{}'", declaration.name),
+                declaration.span,
+            );
+        } else {
+            analyzer.struct_types.insert(key, fields);
+        }
     }
     let mut global = Scope {
         variables: HashMap::new(),
@@ -1555,7 +1598,9 @@ pub fn analyze(program: &Program) -> Vec<Diagnostic> {
         }
     }
     for function in &program.functions {
-        if analyzer.functions.contains_key(&function.name) {
+        if analyzer.functions.contains_key(&function.name)
+            || analyzer.procedures.contains_key(&function.name)
+        {
             analyzer.add(
                 "Semantic error",
                 format!("Duplicate function declaration '{}'", function.name),
@@ -1675,6 +1720,19 @@ fn statements_assign_return(statements: &[Statement], name: &str) -> bool {
                     && cases
                         .iter()
                         .all(|case| statements_assign_return(&case.body, name))
+                {
+                    return true;
+                }
+            }
+            Statement::TryCatch {
+                try_body,
+                catch_body,
+                ..
+            } => {
+                if statements_assign_return(try_body, name)
+                    || catch_body
+                        .as_ref()
+                        .is_some_and(|body| statements_assign_return(body, name))
                 {
                     return true;
                 }

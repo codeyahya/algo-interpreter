@@ -1,0 +1,22 @@
+Algorithme GestionErreurs
+Variables
+    resultat, zero: entier
+Debut
+    zero = 0
+    Essayer
+        resultat = 10 / zero
+        Ecrire("Cette instruction ne sera pas executee")
+    Attraper
+        Ecrire("Division par zero interceptee")
+    Finalement
+        Ecrire("Nettoyage apres la premiere tentative")
+    FinEssayer
+
+    Essayer
+        resultat = 4
+    Finalement
+        Ecrire("Finalement s'execute aussi sans erreur")
+    FinEssayer
+
+    Ecrire("Le programme continue")
+Fin

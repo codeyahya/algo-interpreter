@@ -4,6 +4,7 @@ use crate::types::DeclaredType;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
     pub name: String,
+    pub imports: Vec<ImportDeclaration>,
     pub constants: Vec<ConstantDeclaration>,
     pub type_declarations: Vec<ArrayTypeDeclaration>,
     pub struct_declarations: Vec<StructDeclaration>,
@@ -11,6 +12,12 @@ pub struct Program {
     pub procedures: Vec<ProcedureDeclaration>,
     pub functions: Vec<FunctionDeclaration>,
     pub statements: Vec<Statement>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportDeclaration {
+    pub path: String,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -131,6 +138,12 @@ pub enum Statement {
         else_body: Vec<Statement>,
         span: Span,
     },
+    TryCatch {
+        try_body: Vec<Statement>,
+        catch_body: Option<Vec<Statement>>,
+        finally_body: Option<Vec<Statement>>,
+        span: Span,
+    },
     ForStatement {
         variable: String,
         start: Expression,
@@ -187,7 +200,10 @@ pub enum Expression {
     String(String),
     Boolean(bool),
     Character(char),
-    Variable(String),
+    Variable {
+        name: String,
+        span: Span,
+    },
     ArrayAccess {
         name: String,
         indexes: Vec<Expression>,
@@ -234,7 +250,7 @@ impl Expression {
             | Self::String(_)
             | Self::Boolean(_)
             | Self::Character(_) => Span::new(0, 0),
-            Self::Variable(_) => Span::new(0, 0),
+            Self::Variable { span, .. } => *span,
             Self::ArrayAccess { span, .. }
             | Self::StructField { span, .. }
             | Self::ArrayElementField { span, .. }

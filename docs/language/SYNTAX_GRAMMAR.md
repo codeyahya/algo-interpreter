@@ -3,9 +3,12 @@
 This EBNF follows `src/parser/parser.rs`; it omits whitespace and token-span details. Keywords are matched case-insensitively. Newlines and semicolons separate statements/declarations. **Implemented and verified** forms are supported; type dependencies in `Types` are declaration-order sensitive.
 
 ```ebnf
-program       = newline*, "Algorithme", identifier, newline*, [constants_section], [types_section],
+program       = newline*, "Algorithme", identifier, newline*, { import_decl, newline* }, [constants_section], [types_section], [constants_section],
                 [variables_section], { procedure | function }, "Debut",
                 { statement }, "Fin", newline*, EOF ;
+module        = newline*, { import_decl, newline* }, [constants_section], [types_section], [constants_section],
+                [variables_section], { procedure | function }, ["Debut", { statement }, "Fin"], EOF ;
+import_decl   = "Importer", quoted_string ;
 types_section = "Types", newline*, { struct_decl, newline* | array_type_decl, newline* } ;
 constants_section = "Constantes", newline+, { identifier, "=", expression, newline+ } ;
 variables_section = "Variables", newline*, { variable_decl, newline* } ;
@@ -30,7 +33,7 @@ parameter_group = ["var"], identifier, { ",", identifier }, ":", type ;
 return_type   = simple_type | declared_struct | declared_array | "tableau", array_spec ;
 local_variables = "Variables", newline+, { variable_decl } ;
 
-statement     = assignment | write | input | if_stmt | selon_stmt | for_stmt | while_stmt
+statement     = assignment | write | input | if_stmt | selon_stmt | try_stmt | for_stmt | while_stmt
               | repeat_stmt | procedure_call | file_stmt ;
 assignment   = lvalue, "=", expression ;
 lvalue        = identifier, [ array_indexes ], [ ".", identifier, { ".", identifier } ] ;
@@ -42,6 +45,8 @@ if_stmt       = "Si", expression, "Alors", { statement },
                 ["Sinon", { statement }], "FinSi" ;
 selon_stmt    = "Selon", expression, "Faire", { case_clause }, ["Sinon", { statement }], "FinSelon" ;
 case_clause   = expression, { ",", expression }, ":", { statement } ;
+try_stmt      = "Essayer", { statement }, ["Attraper", { statement }],
+                ["Finalement", { statement }], "FinEssayer" ;
 for_stmt      = "Pour", identifier, "De", expression, "A", expression,
                 [ "(", "pas", "=", expression, ")" ], "Faire",
                 { statement }, "FinPour" ;
@@ -73,6 +78,7 @@ arguments     = expression, { ",", expression } ;
 
 - Identifiers start with a Unicode alphabetic character or `_`, and continue with Unicode alphanumeric characters, `_`, or apostrophe. Variable case is significant.
 - The lexer reserves these case-insensitive keyword tokens: `Algorithme`, `Types`, `Variables`, `Debut`, `Fin`, `Si`, `Alors`, `Sinon`, `FinSi`, `Pour`, `Faire`, `FinPour`, `TantQue`, `FinTantQue`, `Repeter`, `Jusqua`, `Jusqu'a`, `Ecrire`, `Lire`, `vrai`, `faux`, `div`, `mod`, `et`, `ou`, `non`, the five simple type names, `Fichier`, `Binaire`, `Struct`, `FinStruct`, `Ouvrir`, `Fermer`, `EOF`, `Lire_ligne`, `Procedure`, `Fonction`, `FinProcedure`, `FinFonction`, and `var`. Contextual words such as `de`, `a`, and `texte` are matched case-insensitively by the parser but lex as identifiers; their legality depends on position.
+- Additional reserved keywords are `Importer`, `Constantes`, `Selon`, `FinSelon`, `Essayer`, `Attraper`, `Finalement`, and `FinEssayer`. Imports require quoted paths.
 - Integer digits are ASCII decimal. A decimal point not followed by another dot forms a real literal. Exponents are not lexed.
 - Single and double quoted literals are supported; escapes include `\n`, `\t`, `\\`, `\'`, and `\"`. Unknown escapes lose the slash and keep the escaped character.
 - `//` and `#` start comments outside literals. `#` remains an inequality token where the lexer recognizes it as an expression operator; comment use is supported at statement boundaries.

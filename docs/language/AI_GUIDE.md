@@ -24,7 +24,8 @@ Algo is its own French-style programming language with a Rust lexer, parser, sem
 - Use procedures for actions without a value and functions when an expression result is required.
 - Use the existing file subsystem for local text or typed binary persistence.
 - Use built-ins for supported math, strings, characters, and arrays.
-- Do not invent imports, modules, package APIs, classes, GUI, networking, database, graphics, audio, or framework APIs. They are outside the implemented language/runtime.
+- Use `Importer "path.algo"` for source modules. Relative paths are relative to the importing file; imports must appear before declarations.
+- Do not invent package APIs, classes, GUI, networking, database, graphics, audio, or framework APIs. They are outside the implemented language/runtime.
 
 ## D. Common unsupported syntax and replacements
 
@@ -35,12 +36,13 @@ Algo is its own French-style programming language with a Rust lexer, parser, sem
 | `x % 2.0` | `%` is integer-only; use `modulo` for numeric remainder if needed |
 | `return value` / `Retourner value` | Assign function's exact name: `Resultat = value` |
 | `for i = 1 to n` | `Pour i de 1 a n faire ... FinPour` |
+| `try/catch/finally` | `Essayer ... Attraper ... Finalement ... FinEssayer` |
 | `array.length` / `array[i]` with host-language methods | `taille(array)` / `array[i]` |
 | `if (...) {}` or indentation-defined blocks | `Si condition Alors ... FinSi` |
 | variable declarations with `let` or inferred types | Declare under `Variables`, e.g. `x: entier` |
-| `import`, `class`, `try/catch`, dynamic collections | No direct alternative; stay within supported constructs |
+| `class`, dynamic collections | No direct alternative; stay within supported constructs |
 
-`Pour` accepts an optional `(pas = expression)` clause before `faire`. Omit it for step `1`; positive steps ascend, negative steps descend, and zero is an error. Bounds are inclusive. `Constantes` appears before `Types` and `Variables`; constants are immutable scalar expressions. `Selon selector Faire ... FinSelon` accepts scalar case labels and optional `Sinon`; only the first matching case executes.
+`Pour` accepts an optional `(pas = expression)` clause before `faire`. Omit it for step `1`; positive steps ascend, negative steps descend, and zero is an error. Bounds are inclusive. `Constantes` appears before `Types` and `Variables`; constants are immutable scalar expressions. `Selon selector Faire ... FinSelon` accepts scalar case labels and optional `Sinon`; only the first matching case executes. Runtime and runtime type errors can be handled with `Essayer`/`Attraper`; `Finalement` runs on either outcome. Parse, semantic, and import failures happen before runtime and cannot be caught.
 
 ```algo
 Algorithme SelectionExemple

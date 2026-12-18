@@ -11,6 +11,9 @@ The dedicated source files under [`examples/`](examples/) are checked and run ag
 | Constants | [`examples/constants.algo`](examples/constants.algo) | Inferred scalar types, expressions, and immutable values. |
 | Multiple selection | [`examples/selon_months.algo`](examples/selon_months.algo) | Integer selector, multiple values per case, and `Sinon`. |
 | Character selection / calculator | [`examples/selon_calculator.algo`](examples/selon_calculator.algo) | Character cases and division by zero handling. |
+| Multi-file imports | [`examples/imports_main.algo`](examples/imports_main.algo) and its imported modules | Nested relative imports, shared structure and constant declarations. Run the main file. |
+| Structured runtime errors | [`examples/error_handling.algo`](examples/error_handling.algo) | Catch, cleanup, nesting, and continuation after a runtime failure. |
+| Error from an imported procedure | [`examples/imported_error_main.algo`](examples/imported_error_main.algo) and [`examples/imported_error_service.algo`](examples/imported_error_service.algo) | Imported runtime errors are caught by the entry program. |
 | Loops | [`examples/loops.algo`](examples/loops.algo) | `1`, `2`, `3`, then repeat result `3`. |
 | One and multidimensional arrays | [`examples/arrays.algo`](examples/arrays.algo), [`examples/MatriceTest.algo`](../../examples/MatriceTest.algo) | Fixed bounds; indexes checked. |
 | Array operations | [`examples/arrays.algo`](examples/arrays.algo) | Sum and sorted copy. |

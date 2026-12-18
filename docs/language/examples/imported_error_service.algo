@@ -1,0 +1,22 @@
+Procedure Diviser(a, b: entier)
+Variables
+    resultat: entier
+Debut
+    resultat = a / b
+FinProcedure
+
+Fonction Quotient(a, b: entier): entier
+Debut
+    Quotient = a / b
+FinFonction
+
+Fonction QuotientProtege(a, b: entier): entier
+Debut
+    Essayer
+        QuotientProtege = a / b
+    Attraper
+        QuotientProtege = -1
+    Finalement
+        Ecrire("Nettoyage dans la fonction importee")
+    FinEssayer
+FinFonction

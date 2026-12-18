@@ -1,0 +1,12 @@
+Algorithme GestionEtudiants
+Importer "imports_models.algo"
+Importer "imports_service.algo"
+Variables
+    etudiant: TEtudiant
+Debut
+    etudiant.nom = "Ada"
+    etudiant.age = AGE_MINIMUM
+    etudiant.moyenne = 18.5
+    AfficherEtudiant(etudiant)
+    AjouterEtudiants(2)
+Fin

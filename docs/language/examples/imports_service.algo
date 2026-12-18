@@ -1,0 +1,12 @@
+Importer "imports_models.algo"
+Procedure AjouterEtudiants(n: entier)
+Variables
+    i: entier
+Debut
+    Pour i de 1 a n faire
+        Ecrire("Inscription", i)
+    FinPour
+FinProcedure
+Debut
+    Ecrire("This module body is not run")
+Fin

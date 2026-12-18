@@ -40,6 +40,13 @@ fn run_checked(source: &str) -> Result<Vec<String>, algo::Diagnostic> {
     Ok(output.lines)
 }
 
+fn run_capturing_error(source: &str) -> (Vec<String>, Result<(), algo::Diagnostic>) {
+    let program = algo::parse_source(source).unwrap();
+    let mut output = ExecutionOutput::default();
+    let result = execute_with_io(&program, &mut output);
+    (output.lines, result)
+}
+
 fn run_with_input(
     source: &str,
     input: Vec<Option<String>>,
@@ -1116,6 +1123,176 @@ Fin
     assert!(
         diagnostic.message.contains("Constant cannot be passed"),
         "{diagnostic:?}"
+    );
+}
+
+#[test]
+fn essayer_attraper_finalement_catches_runtime_errors_and_runs_cleanup() {
+    let source = r#"
+Algorithme TryCatchFinally
+Variables
+    x, zero: entier
+Debut
+    zero = 0
+    Essayer
+        x = 10 / zero
+        Ecrire("not reached")
+    Attraper
+        Ecrire("caught")
+    Finalement
+        Ecrire("cleanup")
+    FinEssayer
+    Ecrire("continued")
+Fin
+"#;
+    assert_eq!(
+        run_checked(source).unwrap(),
+        vec!["caught", "cleanup", "continued"]
+    );
+}
+
+#[test]
+fn essayer_finalement_runs_on_success_and_uncaught_errors_propagate() {
+    let success = "Algorithme T\nDebut\nEssayer\nEcrire(1)\nFinalement\nEcrire(2)\nFinEssayer\nFin";
+    assert_eq!(run_checked(success).unwrap(), vec!["1", "2"]);
+
+    let uncaught = r#"
+Algorithme T
+Variables
+    x, zero: entier
+Debut
+    zero = 0
+    Essayer
+        x = 1 / zero
+    Finalement
+        Ecrire("cleanup")
+    FinEssayer
+Fin
+"#;
+    let (mut output, result) = run_capturing_error(uncaught);
+    assert_eq!(output.drain(..).collect::<Vec<_>>(), vec!["cleanup"]);
+    assert!(result.unwrap_err().message.contains("Division by zero"));
+}
+
+#[test]
+fn nested_essayer_catches_innermost_and_finally_error_keeps_original() {
+    let nested = r#"
+Algorithme NestedTry
+Variables
+    x, zero: entier
+Debut
+    zero = 0
+    Essayer
+        Essayer
+            x = 1 / zero
+        Attraper
+            Ecrire("inner")
+        Finalement
+            Ecrire("inner cleanup")
+        FinEssayer
+    Attraper
+        Ecrire("outer")
+    Finalement
+        Ecrire("outer cleanup")
+    FinEssayer
+Fin
+"#;
+    assert_eq!(
+        run_checked(nested).unwrap(),
+        vec!["inner", "inner cleanup", "outer cleanup"]
+    );
+
+    let cleanup_fails = r#"
+Algorithme CleanupError
+Variables
+    x, zero: entier
+Debut
+    zero = 0
+    Essayer
+        x = 1 / zero
+    Finalement
+        x = 2 / zero
+    FinEssayer
+Fin
+"#;
+    let error = run(cleanup_fails).unwrap_err();
+    assert!(error.message.contains("Division by zero"));
+    assert!(error.message.contains("Finalement also failed"));
+}
+
+#[test]
+fn errors_in_attraper_propagate_after_finally_and_frontend_errors_are_not_caught() {
+    let catcher_fails = r#"
+Algorithme CatcherError
+Variables
+    x, zero: entier
+Debut
+    zero = 0
+    Essayer
+        x = 1 / zero
+    Attraper
+        x = 2 / zero
+    Finalement
+        Ecrire("cleanup")
+    FinEssayer
+Fin
+"#;
+    let (output, result) = run_capturing_error(catcher_fails);
+    assert_eq!(output, vec!["cleanup"]);
+    assert!(result.unwrap_err().message.contains("Division by zero"));
+
+    let semantic = "Algorithme Bad\nDebut\nEssayer\nmissing = 1\nAttraper\nEcrire(\"caught\")\nFinEssayer\nFin";
+    assert!(
+        run_checked(semantic)
+            .unwrap_err()
+            .message
+            .contains("Undefined variable")
+    );
+}
+
+#[test]
+fn essayer_without_optional_sections_and_parser_rejects_malformed_sections() {
+    let plain = "Algorithme PlainTry\nDebut\nEssayer\nEcrire(7)\nFinEssayer\nFin";
+    assert_eq!(run_checked(plain).unwrap(), vec!["7"]);
+    let catch_only = "Algorithme CatchOnly\nVariables\n    x, z: entier\nDebut\nz = 0\nEssayer\nx = 1 / z\nAttraper\nEcrire(\"caught\")\nFinEssayer\nFin";
+    assert_eq!(run_checked(catch_only).unwrap(), vec!["caught"]);
+
+    for malformed in [
+        "Algorithme Bad\nDebut\nEssayer\nFinalement\nAttraper\nFinEssayer\nFin",
+        "Algorithme Bad\nDebut\nEssayer\nAttraper\nAttraper\nFinEssayer\nFin",
+        "Algorithme Bad\nDebut\nEssayer\nEcrire(1)\nFin",
+    ] {
+        assert_eq!(
+            algo::parse_source(malformed).unwrap_err().category,
+            "Syntax error"
+        );
+    }
+}
+
+#[test]
+fn essayer_catches_runtime_array_bounds_and_modulo_errors() {
+    let source = r#"
+Algorithme CatchBounds
+Variables
+    values: tableau[1..1] de entier
+    x, zero: entier
+Debut
+    zero = 0
+    Essayer
+        x = values[2]
+    Attraper
+        Ecrire("bounds caught")
+    FinEssayer
+    Essayer
+        x = 5 mod zero
+    Attraper
+        Ecrire("modulo caught")
+    FinEssayer
+Fin
+"#;
+    assert_eq!(
+        run_checked(source).unwrap(),
+        vec!["bounds caught", "modulo caught"]
     );
 }
 

@@ -36,6 +36,299 @@ fn cli_executes_valid_program_and_check_does_not_execute() {
 }
 
 #[test]
+fn cli_loads_nested_imports_once_and_ignores_module_bodies() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("algo_imports_{}_{}", std::process::id(), unique));
+    fs::create_dir_all(root.join("models")).unwrap();
+    fs::create_dir_all(root.join("services")).unwrap();
+    fs::write(
+        root.join("models/student.algo"),
+        r#"
+Types
+    Student = Struct
+        name: chaine
+    FinStruct
+Constantes
+    BASE_AGE = 18
+Debut
+    Ecrire("module body must not run")
+Fin
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("services/registration.algo"),
+        r#"
+Importer "../models/./student.algo"
+Procedure Register(e: Student)
+Debut
+    Ecrire(e.name, BASE_AGE)
+FinProcedure
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("main.algo"),
+        r#"
+Algorithme Imports
+Importer "models/student.algo"
+Importer "services/registration.algo"
+Variables
+    student: Student
+Debut
+    student.name = "Ada"
+    Register(student)
+Fin
+"#,
+    )
+    .unwrap();
+    let output = algo_command().arg(root.join("main.algo")).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "Ada 18");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn cli_reports_import_cycles_at_the_import_statement() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_import_cycle_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("main.algo"),
+        "Algorithme Main\nImporter \"a.algo\"\nDebut\nFin\n",
+    )
+    .unwrap();
+    fs::write(root.join("a.algo"), "Importer \"b.algo\"\n").unwrap();
+    fs::write(root.join("b.algo"), "Importer \"a.algo\"\n").unwrap();
+    let output = algo_command().arg(root.join("main.algo")).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Circular import detected"), "{stderr}");
+    assert!(stderr.contains("b.algo:1:"), "{stderr}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn project_run_resolves_imports_from_the_declared_entry_directory() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_project_imports_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(root.join("src/lib")).unwrap();
+    fs::write(
+        root.join("algo.toml"),
+        "[project]\nname = \"ImportProject\"\nversion = \"0.1.0\"\nentry = \"src/main.algo\"\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/main.algo"),
+        "Algorithme Main\nImporter \"lib/service.algo\"\nDebut\nAfficher()\nFin\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/lib/service.algo"),
+        "Procedure Afficher()\nDebut\nEcrire(\"project import ok\")\nFinProcedure\n",
+    )
+    .unwrap();
+    let output = algo_command()
+        .current_dir(&root)
+        .arg("run")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "project import ok"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn imported_function_runtime_error_is_caught_by_entry_handler() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_imported_function_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("main.algo"),
+        r#"
+Algorithme ImportedFunction
+Importer "math.algo"
+Variables
+    result, zero: entier
+Debut
+    zero = 0
+    Essayer
+        result = Quotient(10, zero)
+    Attraper
+        Ecrire("function error caught")
+    Finalement
+        Ecrire("caller cleanup")
+    FinEssayer
+Fin
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("math.algo"),
+        "Fonction Quotient(a, b: entier): entier\nDebut\nQuotient = a / b\nFinFonction\n",
+    )
+    .unwrap();
+    let output = algo_command().arg(root.join("main.algo")).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "function error caught\ncaller cleanup"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn import_failures_are_not_caught_by_runtime_handlers() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_import_failure_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("main.algo"), "Algorithme MissingImport\nImporter \"missing.algo\"\nDebut\nEssayer\nEcrire(1)\nAttraper\nEcrire(\"caught\")\nFinEssayer\nFin\n").unwrap();
+    let output = algo_command().arg(root.join("main.algo")).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Import error") && stderr.contains("missing.algo"),
+        "{stderr}"
+    );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("caught"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn import_paths_reject_directories_and_non_algo_files() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_import_path_errors_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(root.join("folder")).unwrap();
+    fs::write(root.join("notes.txt"), "not Algo").unwrap();
+    for (path, expected) in [
+        ("folder", "is a directory"),
+        ("notes.txt", ".algo extension"),
+    ] {
+        let source = format!("Algorithme BadImport\nImporter \"{path}\"\nDebut\nFin\n");
+        let entry = root.join("main.algo");
+        fs::write(&entry, source).unwrap();
+        let output = algo_command().arg(&entry).output().unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(expected));
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn imported_semantic_diagnostics_keep_their_source_file_and_line() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_import_diagnostic_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("main.algo"),
+        "Algorithme Main\nImporter \"library.algo\"\nDebut\nDoBad()\nFin\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("library.algo"),
+        "Procedure DoBad()\nDebut\n    Ecrire(missing_name)\nFinProcedure\n",
+    )
+    .unwrap();
+    let output = algo_command().arg(root.join("main.algo")).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("library.algo:3:"), "{stderr}");
+    assert!(
+        stderr.contains("Undefined variable 'missing_name'"),
+        "{stderr}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn cli_resolves_relative_file_paths_from_program_directory_for_all_modes() {
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};

@@ -23,3 +23,6 @@
    management remain future milestones.
 10. **Milestone 10 - Constants and multiple selection**: **Completed** - immutable scalar
     `Constantes` declarations and first-match `Selon` selection with multiple labels.
+11. **Milestone 11 - Multi-file programs and structured errors**: **Completed** - nested
+    canonical `Importer` loading with cycle diagnostics, plus catchable runtime failures
+    handled by `Essayer`, `Attraper`, and `Finalement`.

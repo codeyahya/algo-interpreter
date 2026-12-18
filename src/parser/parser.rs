@@ -2,7 +2,7 @@ use crate::ast::{ArrayTypeDeclaration, AssignmentTarget};
 use crate::ast::{
     BinaryOperator, Expression, Program, Statement, UnaryOperator, VariableDeclaration,
 };
-use crate::ast::{ConstantDeclaration, SelectionCase, VariableName};
+use crate::ast::{ConstantDeclaration, ImportDeclaration, SelectionCase, VariableName};
 use crate::ast::{FunctionDeclaration, Parameter, ProcedureDeclaration};
 use crate::ast::{StructDeclaration, StructFieldDeclaration};
 use crate::diagnostics::Diagnostic;
@@ -28,6 +28,24 @@ impl Parser {
             named_array_types: HashMap::new(),
             named_struct_types: HashMap::new(),
         }
+    }
+
+    pub fn with_known_types(mut self, programs: &[Program]) -> Self {
+        for program in programs {
+            for declaration in &program.type_declarations {
+                self.named_array_types.insert(
+                    declaration.name.to_ascii_lowercase(),
+                    declaration.array_type.clone(),
+                );
+            }
+            for declaration in &program.struct_declarations {
+                self.named_struct_types.insert(
+                    declaration.name.to_ascii_lowercase(),
+                    declaration.fields.clone(),
+                );
+            }
+        }
+        self
     }
 
     fn current(&self) -> &Token {
@@ -83,27 +101,53 @@ impl Parser {
     }
 
     pub fn parse(mut self) -> Result<Program, Diagnostic> {
+        self.parse_file(false)
+    }
+
+    pub fn parse_module(mut self) -> Result<Program, Diagnostic> {
+        self.parse_file(true)
+    }
+
+    fn parse_file(&mut self, allow_fragment: bool) -> Result<Program, Diagnostic> {
         self.skip_newlines();
-        if !self.keyword("Algorithme") {
+        let has_header = self.keyword("Algorithme");
+        if !has_header && !allow_fragment {
             return Err(Diagnostic::parser(
                 "Every program must start with 'Algorithme'",
                 self.current().span,
             ));
         }
-        self.advance();
-        if !self.identifier()
-            && !["Types", "Constantes", "Variables"]
-                .iter()
-                .any(|word| self.current().text.eq_ignore_ascii_case(word))
-        {
-            return Err(Diagnostic::parser(
-                "Expected a program name after 'Algorithme'",
-                self.current().span,
-            ));
-        }
-        let name = self.advance().text.clone();
+        let name = if has_header {
+            self.advance();
+            if !self.identifier()
+                && !["Importer", "Types", "Constantes", "Variables"]
+                    .iter()
+                    .any(|word| self.current().text.eq_ignore_ascii_case(word))
+            {
+                return Err(Diagnostic::parser(
+                    "Expected a program name after 'Algorithme'",
+                    self.current().span,
+                ));
+            }
+            self.advance().text.clone()
+        } else {
+            "_module".to_string()
+        };
 
         self.skip_newlines();
+        let mut imports = Vec::new();
+        while self.keyword("Importer") {
+            let span = self.advance().span;
+            if !self.check(TokenKind::String) {
+                return Err(Diagnostic::parser(
+                    "Importer requires a quoted .algo path",
+                    self.current().span,
+                ));
+            }
+            let path = self.advance().text.clone();
+            imports.push(ImportDeclaration { path, span });
+            self.skip_newlines();
+        }
         let mut constants = Vec::new();
         if self.keyword("Constantes") {
             self.advance();
@@ -138,6 +182,9 @@ impl Parser {
             self.advance();
             self.skip_newlines();
             while !self.keyword("Variables")
+                && !self.keyword("Constantes")
+                && !self.keyword("Procedure")
+                && !self.keyword("Fonction")
                 && !self.keyword("Debut")
                 && !self.check(TokenKind::EndOfFile)
             {
@@ -162,11 +209,42 @@ impl Parser {
             }
         }
 
+        if constants.is_empty() && self.keyword("Constantes") {
+            self.advance();
+            self.skip_newlines();
+            while !self.keyword("Variables")
+                && !self.keyword("Procedure")
+                && !self.keyword("Fonction")
+                && !self.keyword("Debut")
+                && !self.check(TokenKind::EndOfFile)
+            {
+                if !self.identifier() {
+                    return Err(Diagnostic::parser(
+                        "Expected a constant name",
+                        self.current().span,
+                    ));
+                }
+                let token = self.advance().clone();
+                self.consume(TokenKind::Equal, "Expected '=' after constant name")?;
+                let value = self.parse_expression()?;
+                constants.push(ConstantDeclaration {
+                    name: token.text,
+                    value,
+                    span: token.span,
+                });
+                self.skip_newlines();
+            }
+        }
+
         let mut variables = Vec::new();
         if self.keyword("Variables") {
             self.advance();
             self.skip_newlines();
-            while !self.keyword("Debut") && !self.check(TokenKind::EndOfFile) {
+            while !self.keyword("Debut")
+                && !self.keyword("Procedure")
+                && !self.keyword("Fonction")
+                && !self.check(TokenKind::EndOfFile)
+            {
                 if self.keyword("Procedure") || self.keyword("Fonction") {
                     break;
                 }
@@ -222,6 +300,19 @@ impl Parser {
             }
         }
 
+        if !self.keyword("Debut") && allow_fragment && self.check(TokenKind::EndOfFile) {
+            return Ok(Program {
+                name,
+                imports,
+                constants,
+                type_declarations,
+                struct_declarations,
+                variables,
+                procedures,
+                functions,
+                statements: Vec::new(),
+            });
+        }
         if !self.keyword("Debut") {
             return Err(Diagnostic::parser("Expected 'Debut'", self.current().span));
         }
@@ -249,6 +340,7 @@ impl Parser {
         }
         Ok(Program {
             name,
+            imports,
             constants,
             type_declarations,
             struct_declarations,
@@ -802,6 +894,38 @@ impl Parser {
     }
 
     fn parse_statement(&mut self) -> Result<Statement, Diagnostic> {
+        if self.keyword("Essayer") {
+            let span = self.advance().span;
+            self.skip_newlines();
+            let try_body =
+                self.parse_block_until(&["Attraper", "Finalement", "FinEssayer"], "FinEssayer")?;
+            let mut catch_body = None;
+            let mut finally_body = None;
+            if self.keyword("Attraper") {
+                self.advance();
+                self.skip_newlines();
+                catch_body =
+                    Some(self.parse_block_until(&["Finalement", "FinEssayer"], "FinEssayer")?);
+            }
+            if self.keyword("Finalement") {
+                self.advance();
+                self.skip_newlines();
+                finally_body = Some(self.parse_block_until(&["FinEssayer"], "FinEssayer")?);
+            }
+            if !self.keyword("FinEssayer") {
+                return Err(Diagnostic::parser(
+                    "Expected 'FinEssayer' to terminate Essayer",
+                    self.current().span,
+                ));
+            }
+            self.advance();
+            return Ok(Statement::TryCatch {
+                try_body,
+                catch_body,
+                finally_body,
+                span,
+            });
+        }
         if self.keyword("Selon") {
             let span = self.advance().span;
             let selector = self.parse_expression()?;
@@ -1001,7 +1125,7 @@ impl Parser {
             }
             let expression = self.parse_expression()?;
             let target = match expression {
-                Expression::Variable(name) => AssignmentTarget::Variable(name),
+                Expression::Variable { name, .. } => AssignmentTarget::Variable(name),
                 Expression::ArrayAccess {
                     name,
                     indexes,
@@ -1647,7 +1771,10 @@ impl Parser {
                         span: token.span,
                     })
                 } else {
-                    Ok(Expression::Variable(token.text))
+                    Ok(Expression::Variable {
+                        name: token.text,
+                        span: token.span,
+                    })
                 }
             }
             TokenKind::Keyword if token.text.eq_ignore_ascii_case("VRAI") => {

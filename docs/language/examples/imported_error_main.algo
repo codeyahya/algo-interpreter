@@ -1,0 +1,20 @@
+Algorithme InterceptionImportee
+Importer "imported_error_service.algo"
+Variables
+    zero: entier
+Debut
+    zero = 0
+    Essayer
+        Diviser(10, zero)
+    Attraper
+        Ecrire("Erreur de procedure importee interceptee")
+    Finalement
+        Ecrire("Nettoyage principal")
+    FinEssayer
+    Essayer
+        Ecrire(Quotient(10, zero))
+    Attraper
+        Ecrire("Erreur de fonction importee interceptee")
+    FinEssayer
+    Ecrire(QuotientProtege(10, zero))
+Fin

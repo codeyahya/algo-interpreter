@@ -1,5 +1,5 @@
 /target
-examples_test
+examples_test/
 # Environment and secrets
 .env
 .env.*

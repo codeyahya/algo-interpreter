@@ -1,0 +1,12 @@
+Types
+    TEtudiant = Struct
+        nom: chaine
+        age: entier
+        moyenne: reel
+    FinStruct
+Constantes
+    AGE_MINIMUM = 18
+Procedure AfficherEtudiant(e: TEtudiant)
+Debut
+    Ecrire(e.nom, e.age, e.moyenne)
+FinProcedure

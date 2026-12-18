@@ -42,10 +42,22 @@ impl Diagnostic {
             filename: None,
         }
     }
+    pub fn import(message: impl Into<String>, span: Span) -> Self {
+        Self {
+            category: "Import error",
+            message: message.into(),
+            span,
+            filename: None,
+        }
+    }
 
     pub fn with_filename(mut self, filename: impl Into<String>) -> Self {
         self.filename = Some(filename.into());
         self
+    }
+
+    pub fn is_catchable_runtime(&self) -> bool {
+        matches!(self.category, "Runtime error" | "Type error")
     }
 
     pub fn render(&self, source: &str) -> String {

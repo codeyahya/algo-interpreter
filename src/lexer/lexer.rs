@@ -280,6 +280,11 @@ impl<'a> Lexer<'a> {
                 | "CONSTANTES"
                 | "SELON"
                 | "FINSELON"
+                | "IMPORTER"
+                | "ESSAYER"
+                | "ATTRAPER"
+                | "FINALEMENT"
+                | "FINESSAYER"
         ) {
             TokenKind::Keyword
         } else {

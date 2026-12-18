@@ -26,6 +26,8 @@ Constantes
     MAX_ETUDIANTS = 100
 ```
 
+`Importer "relative/path.algo"` declarations may follow the entry program name and must precede its other declarations. Imported files may be declaration-only fragments without `Algorithme` or `Debut`/`Fin`. They can contain nested imports; relative paths are resolved from the file containing the import. Canonical paths prevent duplicate registration, and circular imports are rejected. Only the explicitly run entry file executes its main body. Import loading happens before semantic analysis, so import errors cannot be caught by `Essayer`.
+
 ```text
 Algorithme Exemple
 Types
@@ -40,7 +42,7 @@ Debut
 Fin
 ```
 
-Comma-separated declarations give every name independent storage. Constants, imports/modules, and forward declarations are unsupported.
+Comma-separated declarations give every name independent storage. Forward type declarations are unsupported.
 
 ## Types and values
 
@@ -82,6 +84,22 @@ FinSelon
 ```
 
 Character selectors use the same form, for example `Selon operation Faire` with `"+" : Ecrire("Addition")` and `"/" : Ecrire("Division")`. Case label types must exactly match the selector, and duplicate labels are rejected.
+
+## Structured runtime error handling
+
+**Implemented and verified.** `Essayer` executes its body until completion or a catchable runtime diagnostic. Optional `Attraper` handles errors from the try body only, and optional `Finalement` always runs once after an entered try block.
+
+```algo
+Essayer
+    resultat = 10 / diviseur
+Attraper
+    Ecrire("Une erreur est survenue")
+Finalement
+    Ecrire("Nettoyage")
+FinEssayer
+```
+
+All four combinations of optional `Attraper` and `Finalement` are supported, in that order. Errors in a catch body propagate outward after `Finalement`. If both the try body and cleanup fail, the original error remains primary and the cleanup message is appended. Runtime and runtime type diagnostics are catchable; parser, semantic, and import diagnostics are not. Rust panics are not converted into Algo errors.
 
 ## Conditions and loops
 
@@ -182,4 +200,4 @@ FinProcedure
 
 Lexical, parser, semantic, type, and runtime errors are reported with source location by the CLI when available. `algo check file.algo` validates without execution; project commands are also available when an `algo.toml` is present. CLI usage is in the root [README](../../README.md).
 
-**Unsupported:** aggregate constants, module/import syntax, `<>`, dynamic arrays, GUI/network/database/graphics/audio frameworks, and native compilation. **Planned:** future work is not a current language guarantee; see [ROADMAP](../../ROADMAP.md).
+**Unsupported:** aggregate constants, catch variables/custom exception types, `<>`, dynamic arrays, GUI/network/database/graphics/audio frameworks, and native compilation. **Planned:** future work is not a current language guarantee; see [ROADMAP](../../ROADMAP.md).
