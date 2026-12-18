@@ -2,6 +2,9 @@
 
 An interpreted French-style Algorithmique pseudocode language implemented in Rust.
 
+The detailed language documentation for learners and AI coding agents is indexed in
+[docs/language/README.md](docs/language/README.md). Start with the [Language Reference](docs/language/LANGUAGE_REFERENCE.md), or use the [AI Guide](docs/language/AI_GUIDE.md) when generating Algo source.
+
 ## Build and run
 
 ```powershell
@@ -116,7 +119,7 @@ widened. The `arrondi` and `entier` built-ins accept integer inputs and return t
 
 Single and double quotes are both accepted. A quoted literal containing exactly one
 Unicode character is a character; empty or longer literals are strings. For example,
-`initiale = "A"` and `nom = 'Ahmed'`.
+`initiale = "Y"` and `nom = 'Yahya'`.
 The `+` operator concatenates `chaine` and `caractere` values in either order, so
 `nom + " " + prenom` is valid.
 
@@ -219,6 +222,31 @@ algo --version
 
 Execution writes program output to stdout and diagnostics to stderr. `--check` does not
 execute the program. JSON diagnostics are emitted as a JSON array to stderr.
+
+### Algo projects
+
+```powershell
+algo new MyApplication
+cd MyApplication
+algo run
+algo check
+algo build
+algo info
+algo clean
+```
+
+Run `algo init` inside an existing directory to add missing project files without replacing existing files. `algo run src/test.algo` and `algo check src/test.algo` select a project-relative source file. Project commands search the current directory and its parents for `algo.toml`.
+
+The manifest uses this initial format:
+
+```toml
+[project]
+name = "MyApplication"
+version = "0.1.0"
+entry = "src/main.algo"
+```
+
+`algo build` prepares `build/<project-name>` as a source package; it does not compile a native executable. `algo clean` removes that generated `build/` directory.
 
 ## Installation
 

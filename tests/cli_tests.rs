@@ -255,3 +255,85 @@ Fin
     execute_source_with_io(source, &mut output).expect("source should execute");
     assert_eq!(output.lines, vec!["Library"]);
 }
+
+#[test]
+fn project_commands_create_run_check_build_info_and_clean() {
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_project_cli_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let created = algo_command()
+        .current_dir(&root)
+        .args(["new", "My Application"])
+        .output()
+        .unwrap();
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let project = root.join("My Application");
+    assert!(project.join("algo.toml").is_file());
+    assert!(project.join("src/main.algo").is_file());
+    assert!(!project.join("assets").exists());
+    let run = algo_command()
+        .current_dir(&project)
+        .arg("run")
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(String::from_utf8_lossy(&run.stdout).contains("Hello from Algo!"));
+    let check = algo_command()
+        .current_dir(&project)
+        .arg("check")
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let info = algo_command()
+        .current_dir(&project)
+        .arg("info")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&info.stdout).contains("My Application"));
+    let build = algo_command()
+        .current_dir(&project)
+        .arg("build")
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    assert!(project.join("build/My Application/src/main.algo").is_file());
+    let clean = algo_command()
+        .current_dir(&project)
+        .arg("clean")
+        .output()
+        .unwrap();
+    assert!(
+        clean.status.success(),
+        "{}",
+        String::from_utf8_lossy(&clean.stderr)
+    );
+    assert!(!project.join("build").exists());
+    assert!(project.join("src/main.algo").is_file());
+    fs::remove_dir_all(root).unwrap();
+}

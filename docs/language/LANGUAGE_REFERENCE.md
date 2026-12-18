@@ -1,0 +1,154 @@
+# Algo Language Reference
+
+Algo is a French-style interpreted language. This page documents the current Rust interpreter, not a proposed design. Features are **Implemented and verified** except where a status is stated. See [Syntax Grammar](SYNTAX_GRAMMAR.md) for a formal parser-oriented grammar, [Types and Semantics](TYPES_AND_SEMANTICS.md) for edge behavior, [Built-ins](BUILTINS_REFERENCE.md), and [File I/O](FILE_IO.md).
+
+## Smallest program
+
+```text
+Algorithme Bonjour
+Debut
+    Ecrire("Bonjour!")
+Fin
+```
+
+Save as `bonjour.algo` and run `algo bonjour.algo`. Standalone programs need no project manifest. Identifiers and variable references must retain their exact spelling; language keywords are case-insensitive.
+
+## Program layout and declarations
+
+**Implemented and verified.** A program starts with `Algorithme` and a name, optional `Types` and `Variables` sections, zero or more procedure/function declarations, then `Debut ... Fin`. Declarations occur before the main block. Semicolons or line breaks separate statements. Comments use `//` or a `#` comment at a statement boundary.
+
+```text
+Algorithme Exemple
+Types
+    Entiers = tableau[1..5] de entier
+Variables
+    nombre, total: entier
+    valeurs: Entiers
+Debut
+    nombre = 4
+    total = nombre ^ 2
+    Ecrire(total)
+Fin
+```
+
+Comma-separated declarations give every name independent storage. Constants, imports/modules, and forward declarations are unsupported.
+
+## Types and values
+
+**Implemented and verified.** Primitive types: `entier`, `reel`, `chaine`, `booleen`, `caractere`. Booleans are `vrai` and `faux`. A one-scalar quoted literal is a character; empty or longer literals are strings. Single and double quotes both work. A character converts to a string in string assignment/concatenation contexts. Integers widen implicitly to reals; `entier(x)` truncates a real toward zero. Other conversions are not implicit.
+
+See [Types and Semantics](TYPES_AND_SEMANTICS.md) for defaults, precise compatibility, aggregate behavior, and runtime errors.
+
+## Expressions and operators
+
+**Implemented and verified.** Assignment uses `=`; equality uses `==`; inequality uses `#`. `<>` is rejected. Arithmetic: `+ - * ^ / div % mod`; `/` and `div` are integer division aliases; `%` and `mod` are integer remainder aliases. Comparisons: `== # < > <= >=`. Boolean logic: `et ou non`. `+` also concatenates string and character values. Precedence is listed in [Syntax Grammar](SYNTAX_GRAMMAR.md). Division/remainder by zero is an error.
+
+```text
+Variables
+    resultat: entier
+Debut
+    resultat = (2 + 3) * 4
+    Si resultat == 20 et non faux Alors
+        Ecrire("ok")
+    FinSi
+Fin
+```
+
+## Input and output
+
+**Implemented and verified.** `Ecrire(expr, ...)` evaluates arguments and prints one line separated by spaces. `Lire(variable)` reads one console line into a mutable primitive variable, array element, or structure field. Integer, real, boolean, character and string values are parsed by destination type; booleans accept `vrai`, `faux`, `true`, `false` case-insensitively. Invalid input and EOF are errors.
+
+## Conditions and loops
+
+**Implemented and verified.** Conditions must be boolean.
+
+```text
+Si score >= 50 Alors
+    Ecrire("reussi")
+Sinon
+    Ecrire("a refaire")
+FinSi
+
+Pour i de 1 a 3 faire
+    Ecrire(i)
+FinPour
+
+TantQue continuer faire
+    continuer = faux
+FinTantQue
+
+Repeter
+    compteur = compteur + 1
+Jusqua compteur == 3
+```
+
+`Pour` is ascending with inclusive bounds, evaluates bounds once, and executes zero times when start exceeds end. The loop variable must be declared `entier`. Integer overflow stops with an error. `TantQue` tests before the body; `Repeter` tests after, so it runs at least once. `Jusqua` and `Jusqu'a` are accepted.
+
+## Arrays
+
+**Implemented and verified.** Fixed-size arrays can have arbitrary inclusive integer bounds and multiple dimensions. Syntax is `tableau[lower..upper, ...] de type`; array element type is a primitive or declared structure.
+
+```text
+Variables
+    matrice: tableau[1..2, -1..1] de entier
+Debut
+    matrice[1, -1] = 42
+    Ecrire(matrice[1, -1])
+Fin
+```
+
+Index expressions must be integers; count and bounds are checked at runtime. Primitive array elements must be assigned before reading. See array built-ins for aggregate and reorder operations.
+
+## Structures and nested fields
+
+**Implemented and verified.** Structure types appear in `Types`. Fields can use primitive, previously declared structure, or named array types. Structure field lookup is case-insensitive. Structures and array elements copy by value. Nested structures are supported, including dotted field chains.
+
+```text
+Types
+    Adresse = Struct
+        ville: chaine
+    FinStruct
+    Personne = Struct
+        adresse: Adresse
+    FinStruct
+Variables
+    p: Personne
+Debut
+    p.adresse.ville = "Lyon"
+    Ecrire(p.adresse.ville)
+Fin
+```
+
+Forward/circular type references are unavailable; declare a referenced type first.
+
+## Procedures and functions
+
+**Implemented and verified.** Procedures have no return value. Functions require a declared return type and return by assigning to their exact declaration name. Parameters are value parameters unless prefixed by `var`; `var` aliases a caller variable. Function/procedure names are case-sensitive; parameters, locals and globals follow variable case rules. Recursion is supported to a depth of 64.
+
+```text
+Fonction Carre(n: entier): entier
+Debut
+    Carre = n * n
+FinFonction
+
+Procedure Afficher(n: entier)
+Debut
+    Ecrire(Carre(n))
+FinProcedure
+```
+
+`Retourner` is unsupported. `var` arguments must be mutable variable names; expressions, indexed elements and fields do not qualify. A function must assign its return name; runtime still errors if no valid assignment occurs.
+
+## Strings and characters
+
+**Implemented and verified.** String indexing is through built-ins rather than bracket syntax. Literal escape sequences and Unicode-aware character operations are supported. `+` concatenates strings and characters. Built-ins include length, substring, search, case mapping, code conversion, comparison, trimming, replacement and editing; see [Built-ins](BUILTINS_REFERENCE.md) for exact signatures and mutation behavior.
+
+## Files
+
+**Implemented and verified.** Text file variables use `Fichier texte`; binary file variables use `Fichier binaire de StructType`. Open with exact uppercase mode `W`, `L`, or `A`; close with `Fermer`. Text and typed binary record operations are described in [File I/O](FILE_IO.md).
+
+## Diagnostics and limits
+
+Lexical, parser, semantic, type, and runtime errors are reported with source location by the CLI when available. `algo check file.algo` validates without execution; project commands are also available when an `algo.toml` is present. CLI usage is in the root [README](../../README.md).
+
+**Unsupported:** constants, module/import syntax, `<>`, descending loops, dynamic arrays, GUI/network/database/graphics/audio frameworks, and native compilation. **Planned:** future work is not a current language guarantee; see [ROADMAP](../../ROADMAP.md).

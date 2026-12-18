@@ -17,5 +17,7 @@
    EOF, and `#` comments.
 8. **Milestone 8 - Validation and distribution**: **Completed** - reusable semantic
    analysis, static checks, multiple diagnostics, and CLI `--check`.
-9. **Milestone 9 - CLI completion and packaging**: **Completed** - stable flags, JSON
-   diagnostics, public convenience API, release builds, and GitHub Actions packaging.
+9. **Milestone 9 - CLI and project management**: **Completed** - standalone execution,
+   project create/init/discovery/run/check/info, source package build/clean, JSON diagnostics,
+   and release builds. Native compilation, frameworks, dependencies, and remote package
+   management remain future milestones.

@@ -1,66 +1,143 @@
 use algo::{Diagnostic, execute_in_directory, lexer::Lexer, parser::Parser, semantic::analyze};
-use std::env;
-use std::fs;
-use std::path::Path;
+use std::{env, fs, path::Path};
 
 enum DiagnosticsFormat {
     Human,
     Json,
 }
-
 struct CliOptions {
     check_only: bool,
-    _quiet: bool,
+    quiet: bool,
     diagnostics_format: DiagnosticsFormat,
     source_path: Option<String>,
 }
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.len() == 2 && matches!(args[1].as_str(), "--help" | "-h") {
-        print!("{}", algo::cli::usage());
-        return;
-    }
-    if args.len() == 2 && matches!(args[1].as_str(), "--version" | "-v") {
-        println!("algo {}", env!("CARGO_PKG_VERSION"));
-        return;
-    }
-    let options = match parse_arguments(&args) {
-        Ok(options) => options,
-        Err(message) => {
-            eprintln!("Argument error: {}", message);
-            eprintln!("{}", algo::cli::usage());
-            std::process::exit(2);
+    let cwd = match env::current_dir() {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("Could not determine current directory: {e}");
+            std::process::exit(1);
         }
+    };
+    if args.len() == 1 {
+        fail_argument("missing source file or command");
+    }
+    let first = args[1].as_str();
+    // A real .algo file always retains standalone dispatch, even if its basename matches a command.
+    if Path::new(first).is_file()
+        || matches!(first, "--check" | "--quiet" | "--diagnostics-format")
+        || first.starts_with("--diagnostics-format=")
+    {
+        standalone(&args[1..]);
+        return;
+    }
+    let result = match first {
+        "help" | "--help" | "-h" => {
+            print!("{}", algo::cli::usage());
+            return;
+        }
+        "--version" | "-V" | "-v" => {
+            println!("algo {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        "new" => args
+            .get(2)
+            .ok_or_else(|| "new requires a project name".to_string())
+            .and_then(|name| {
+                algo::cli::new_project(name, &cwd)
+                    .map(|path| println!("Created Algo project at {}", path.display()))
+            }),
+        "init" => algo::cli::init_project(&cwd)
+            .map(|_| println!("Initialized Algo project in {}", cwd.display())),
+        "run" | "check" => project_source(first, args.get(2).map(String::as_str), &cwd),
+        "info" => info(&cwd),
+        "build" => algo::cli::discover(&cwd).and_then(|p| {
+            algo::cli::build(&p)
+                .map(|path| println!("Prepared project package at {}", path.display()))
+        }),
+        "clean" => algo::cli::discover(&cwd).and_then(|p| {
+            algo::cli::clean(&p).map(|removed| {
+                if removed {
+                    println!("Removed {}", p.root.join("build").display())
+                } else {
+                    println!("No build directory to remove")
+                }
+            })
+        }),
+        _ => {
+            if first.starts_with('-') {
+                fail_argument(&format!("unknown option '{first}'"));
+            }
+            if first.ends_with(".algo") {
+                standalone(&args[1..]);
+                return;
+            }
+            Err(format!(
+                "Unknown command '{first}'. Run 'algo help' for usage."
+            ))
+        }
+    };
+    if let Err(error) = result {
+        eprintln!("Error: {error}");
+        std::process::exit(1);
+    }
+}
+
+fn project_source(command: &str, argument: Option<&str>, cwd: &Path) -> Result<(), String> {
+    let project = algo::cli::discover(cwd)?;
+    let path = algo::cli::project_file(&project, argument)?;
+    let source = fs::read_to_string(&path)
+        .map_err(|e| format!("Could not read '{}': {e}", path.display()))?;
+    run(
+        &source,
+        &path.to_string_lossy(),
+        command == "check",
+        Some(&project.root),
+        DiagnosticsFormat::Human,
+    )
+    .map_err(|_| "Source validation or execution failed; see diagnostics above".to_string())
+}
+
+fn info(cwd: &Path) -> Result<(), String> {
+    let p = algo::cli::discover(cwd)?;
+    println!(
+        "Project: {}\nVersion: {}\nManifest: {}\nEntry: {}\nRoot: {}",
+        p.name,
+        p.version,
+        p.manifest_path.display(),
+        p.entry.display(),
+        p.root.display()
+    );
+    Ok(())
+}
+
+fn standalone(args: &[String]) {
+    let options = match parse_arguments(args) {
+        Ok(v) => v,
+        Err(e) => fail_argument(&e),
     };
     let Some(path) = options.source_path.as_deref() else {
-        eprintln!("Argument error: missing source file");
-        eprintln!("{}", algo::cli::usage());
-        std::process::exit(2);
+        fail_argument("missing source file");
     };
     let source = match fs::read_to_string(path) {
-        Ok(source) => source,
-        Err(error) => {
-            eprintln!("I/O error: could not read '{}': {}", path, error);
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("I/O error: could not read '{}': {}", path, e);
             std::process::exit(1);
         }
     };
-    match run(&source, path, options.check_only) {
-        Ok(()) => {}
-        Err(diagnostics) => {
-            match options.diagnostics_format {
-                DiagnosticsFormat::Human => {
-                    for diagnostic in diagnostics {
-                        eprintln!("{}", diagnostic.render(&source));
-                    }
-                }
-                DiagnosticsFormat::Json => {
-                    eprintln!("{}", json_diagnostics(&diagnostics, &source, path));
-                }
-            }
-            std::process::exit(1);
-        }
+    if let Err(()) = run(
+        &source,
+        path,
+        options.check_only,
+        None,
+        options.diagnostics_format,
+    ) {
+        std::process::exit(1);
     }
+    let _ = options.quiet;
 }
 
 fn parse_arguments(args: &[String]) -> Result<CliOptions, String> {
@@ -68,120 +145,129 @@ fn parse_arguments(args: &[String]) -> Result<CliOptions, String> {
     let mut quiet = false;
     let mut diagnostics_format = DiagnosticsFormat::Human;
     let mut source_path = None;
-    let mut index = 1;
+    let mut index = 0;
     while index < args.len() {
-        let argument = args[index].as_str();
-        match argument {
+        match args[index].as_str() {
             "--check" => check_only = true,
             "--quiet" => quiet = true,
-            "--help" | "-h" => return Err("help must be used without other arguments".into()),
-            "--version" | "-v" => return Err("version must be used without other arguments".into()),
+            "--help" | "-h" | "--version" | "-v" | "-V" => {
+                return Err("help and version must be used without other arguments".into());
+            }
             "--diagnostics-format" => {
                 index += 1;
-                let format = args
-                    .get(index)
-                    .ok_or_else(|| "--diagnostics-format requires human or json".to_string())?;
-                diagnostics_format = match format.as_str() {
-                    "human" => DiagnosticsFormat::Human,
-                    "json" => DiagnosticsFormat::Json,
-                    _ => return Err("diagnostics format must be human or json".into()),
-                };
+                diagnostics_format = parse_format(
+                    args.get(index)
+                        .ok_or("--diagnostics-format requires human or json")?,
+                )?;
             }
             value if value.starts_with("--diagnostics-format=") => {
-                let format = value.trim_start_matches("--diagnostics-format=");
-                diagnostics_format = match format {
-                    "human" => DiagnosticsFormat::Human,
-                    "json" => DiagnosticsFormat::Json,
-                    _ => return Err("diagnostics format must be human or json".into()),
-                };
+                diagnostics_format =
+                    parse_format(value.trim_start_matches("--diagnostics-format="))?
             }
-            value if value.starts_with('-') => {
-                return Err(format!("unknown option '{}'", value));
-            }
+            value if value.starts_with('-') => return Err(format!("unknown option '{value}'")),
             value => {
-                if source_path.is_some() {
+                if source_path.replace(value.to_string()).is_some() {
                     return Err("multiple source files were provided".into());
                 }
-                source_path = Some(value.to_string());
             }
         }
         index += 1;
     }
     Ok(CliOptions {
         check_only,
-        _quiet: quiet,
+        quiet,
         diagnostics_format,
         source_path,
     })
 }
+fn parse_format(s: &str) -> Result<DiagnosticsFormat, String> {
+    match s {
+        "human" => Ok(DiagnosticsFormat::Human),
+        "json" => Ok(DiagnosticsFormat::Json),
+        _ => Err("diagnostics format must be human or json".into()),
+    }
+}
 
-fn run(source: &str, path: &str, check_only: bool) -> Result<(), Vec<Diagnostic>> {
-    let mut lexer = Lexer::new(source);
-    let tokens = lexer
-        .tokenize()
-        .map_err(|diagnostic| vec![diagnostic.with_filename(path)])?;
-    let program = Parser::new(tokens)
-        .parse()
-        .map_err(|diagnostic| vec![diagnostic.with_filename(path)])?;
-    let mut diagnostics = analyze(&program);
-    if !diagnostics.is_empty() {
-        for diagnostic in &mut diagnostics {
-            *diagnostic = diagnostic.clone().with_filename(path);
+fn run(
+    source: &str,
+    path: &str,
+    check_only: bool,
+    working_directory: Option<&Path>,
+    format: DiagnosticsFormat,
+) -> Result<(), ()> {
+    let result = (|| -> Result<(), Vec<Diagnostic>> {
+        let tokens = Lexer::new(source)
+            .tokenize()
+            .map_err(|d| vec![d.with_filename(path)])?;
+        let program = Parser::new(tokens)
+            .parse()
+            .map_err(|d| vec![d.with_filename(path)])?;
+        let mut diagnostics = analyze(&program);
+        if !diagnostics.is_empty() {
+            diagnostics = diagnostics
+                .into_iter()
+                .map(|d| d.with_filename(path))
+                .collect();
+            return Err(diagnostics);
         }
-        return Err(diagnostics);
+        if !check_only {
+            let directory = working_directory.unwrap_or_else(|| {
+                Path::new(path)
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."))
+            });
+            execute_in_directory(&program, directory).map_err(|d| vec![d.with_filename(path)])?;
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => Ok(()),
+        Err(diagnostics) => {
+            match format {
+                DiagnosticsFormat::Human => {
+                    for d in diagnostics {
+                        eprintln!("{}", d.render(source));
+                    }
+                }
+                DiagnosticsFormat::Json => {
+                    eprintln!("{}", json_diagnostics(&diagnostics, source, path))
+                }
+            }
+            Err(())
+        }
     }
-    if !check_only {
-        let working_directory = Path::new(path)
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        execute_in_directory(&program, working_directory)
-            .map_err(|diagnostic| vec![diagnostic.with_filename(path)])?;
-    }
-    Ok(())
+}
+fn fail_argument(message: &str) -> ! {
+    eprintln!("Argument error: {message}");
+    eprintln!("{}", algo::cli::usage());
+    std::process::exit(2)
 }
 
 fn json_diagnostics(diagnostics: &[Diagnostic], source: &str, filename: &str) -> String {
     let mut entries = Vec::new();
-    for diagnostic in diagnostics {
-        let line = source[..diagnostic.span.start.min(source.len())]
-            .chars()
-            .filter(|&character| character == '\n')
-            .count()
-            .saturating_add(1);
-        let line_start = source[..diagnostic.span.start.min(source.len())]
-            .rfind('\n')
-            .map(|index| index + 1)
-            .unwrap_or(0);
-        let column = diagnostic.span.start.saturating_sub(line_start) + 1;
+    for d in diagnostics {
+        let offset = d.span.start.min(source.len());
+        let line = source[..offset].chars().filter(|&c| c == '\n').count() + 1;
+        let start = source[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let column = offset.saturating_sub(start) + 1;
         let source_line = source.lines().nth(line - 1).unwrap_or("");
-        entries.push(format!(
-            "{{\"category\":\"{}\",\"message\":\"{}\",\"filename\":\"{}\",\"line\":{},\"column\":{},\"sourceLine\":\"{}\"}}",
-            json_escape(diagnostic.category),
-            json_escape(&diagnostic.message),
-            json_escape(filename),
-            line,
-            column,
-            json_escape(source_line),
-        ));
+        entries.push(format!("{{\"category\":\"{}\",\"message\":\"{}\",\"filename\":\"{}\",\"line\":{},\"column\":{},\"sourceLine\":\"{}\"}}", escape(d.category), escape(&d.message), escape(filename), line, column, escape(source_line)));
     }
     format!("[{}]", entries.join(","))
 }
-
-fn json_escape(value: &str) -> String {
-    let mut output = String::new();
-    for character in value.chars() {
-        match character {
-            '"' => output.push_str("\\\""),
-            '\\' => output.push_str("\\\\"),
-            '\n' => output.push_str("\\n"),
-            '\r' => output.push_str("\\r"),
-            '\t' => output.push_str("\\t"),
-            character if character < '\u{20}' => {
-                output.push_str(&format!("\\u{:04x}", character as u32));
-            }
-            character => output.push(character),
+fn escape(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c < '\u{20}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
         }
     }
-    output
+    out
 }
