@@ -1,5 +1,6 @@
+use algo::source_positions::LineIndex;
 use algo::{Diagnostic, execute_in_directory, modules::load_program, semantic::analyze};
-use std::{env, fs, path::Path};
+use std::{collections::HashMap, env, fs, path::Path};
 
 enum DiagnosticsFormat {
     Human,
@@ -235,13 +236,15 @@ fn run(
         Err(diagnostics) => {
             match format {
                 DiagnosticsFormat::Human => {
+                    let mut indexes = HashMap::<String, LineIndex>::new();
                     for d in diagnostics {
-                        let diagnostic_source = d
-                            .filename
-                            .as_deref()
-                            .and_then(|name| fs::read_to_string(name).ok())
-                            .unwrap_or_else(|| source.to_string());
-                        eprintln!("{}", d.render(&diagnostic_source));
+                        let key = d.filename.as_deref().unwrap_or(path).to_string();
+                        let index = indexes.entry(key.clone()).or_insert_with(|| {
+                            let diagnostic_source =
+                                fs::read_to_string(&key).unwrap_or_else(|_| source.to_string());
+                            LineIndex::new(&diagnostic_source)
+                        });
+                        eprintln!("{}", d.render_with_index(index));
                     }
                 }
                 DiagnosticsFormat::Json => {
@@ -266,19 +269,12 @@ fn json_diagnostics(diagnostics: &[Diagnostic], source: &str, filename: &str) ->
             .as_deref()
             .and_then(|path| fs::read_to_string(path).ok())
             .unwrap_or_else(|| source.to_string());
+        let index = LineIndex::new(&diagnostic_source);
+        let position = index.byte_to_position(d.span.start);
         let diagnostic_filename = d.filename.as_deref().unwrap_or(filename);
-        let offset = d.span.start.min(diagnostic_source.len());
-        let line = diagnostic_source[..offset]
-            .chars()
-            .filter(|&c| c == '\n')
-            .count()
-            + 1;
-        let start = diagnostic_source[..offset]
-            .rfind('\n')
-            .map(|i| i + 1)
-            .unwrap_or(0);
-        let column = offset.saturating_sub(start) + 1;
-        let source_line = diagnostic_source.lines().nth(line - 1).unwrap_or("");
+        let line = position.line + 1;
+        let column = position.character + 1;
+        let source_line = index.line_text(position.line).unwrap_or("");
         entries.push(format!("{{\"category\":\"{}\",\"message\":\"{}\",\"filename\":\"{}\",\"line\":{},\"column\":{},\"sourceLine\":\"{}\"}}", escape(d.category), escape(&d.message), escape(diagnostic_filename), line, column, escape(source_line)));
     }
     format!("[{}]", entries.join(","))
@@ -297,4 +293,18 @@ fn escape(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+
+    #[test]
+    fn json_diagnostic_positions_use_shared_utf16_line_index() {
+        let diagnostic = Diagnostic::semantic("Example", algo::lexer::Span::new(5, 6))
+            .with_filename("unicode.algo");
+        let json = json_diagnostics(&[diagnostic], "a😀x", "unicode.algo");
+        assert!(json.contains("\"line\":1,\"column\":4"), "{json}");
+        assert!(json.contains("\"sourceLine\":\"a😀x\""), "{json}");
+    }
 }

@@ -26,3 +26,4 @@
 11. **Milestone 11 - Multi-file programs and structured errors**: **Completed** - nested
     canonical `Importer` loading with cycle diagnostics, plus catchable runtime failures
     handled by `Essayer`, `Attraper`, and `Finalement`.
+ 

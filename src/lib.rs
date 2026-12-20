@@ -5,9 +5,11 @@ pub mod diagnostics;
 pub mod files;
 pub mod interpreter;
 pub mod lexer;
+pub mod lsp;
 pub mod modules;
 pub mod parser;
 pub mod semantic;
+pub mod source_positions;
 pub mod types;
 
 pub use diagnostics::Diagnostic;

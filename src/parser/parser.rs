@@ -6,10 +6,24 @@ use crate::ast::{ConstantDeclaration, ImportDeclaration, SelectionCase, Variable
 use crate::ast::{FunctionDeclaration, Parameter, ProcedureDeclaration};
 use crate::ast::{StructDeclaration, StructFieldDeclaration};
 use crate::diagnostics::Diagnostic;
-use crate::lexer::{Token, TokenKind};
+use crate::lexer::{LexOutput, Token, TokenKind};
 use crate::types::{ArrayElementType, SimpleType};
 use crate::types::{ArrayType, DeclaredType};
 use std::collections::HashMap;
+
+fn empty_program() -> Program {
+    Program {
+        name: String::new(),
+        imports: Vec::new(),
+        constants: Vec::new(),
+        type_declarations: Vec::new(),
+        struct_declarations: Vec::new(),
+        variables: Vec::new(),
+        procedures: Vec::new(),
+        functions: Vec::new(),
+        statements: Vec::new(),
+    }
+}
 
 pub struct Parser {
     tokens: Vec<Token>,
@@ -17,6 +31,33 @@ pub struct Parser {
     parenthesis_depth: usize,
     named_array_types: HashMap<String, ArrayType>,
     named_struct_types: HashMap<String, Vec<StructFieldDeclaration>>,
+    recovering: bool,
+    diagnostics: Vec<Diagnostic>,
+}
+
+/// A partial syntax tree and the diagnostics produced while recovering.
+///
+/// Successfully parsed nodes are retained; malformed nodes are omitted. The program is
+/// accessible for semantic inspection, but can only be extracted for execution when there
+/// are no parse diagnostics.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecoverableParse {
+    program: Program,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl RecoverableParse {
+    pub fn program(&self) -> &Program {
+        &self.program
+    }
+
+    pub fn into_program(self) -> Result<Program, Vec<Diagnostic>> {
+        if self.diagnostics.is_empty() {
+            Ok(self.program)
+        } else {
+            Err(self.diagnostics)
+        }
+    }
 }
 
 impl Parser {
@@ -27,6 +68,8 @@ impl Parser {
             parenthesis_depth: 0,
             named_array_types: HashMap::new(),
             named_struct_types: HashMap::new(),
+            recovering: false,
+            diagnostics: Vec::new(),
         }
     }
 
@@ -94,6 +137,183 @@ impl Parser {
             self.advance();
         }
     }
+
+    fn recover_statement(&mut self, diagnostic: Diagnostic, start: usize) {
+        self.diagnostics.push(diagnostic);
+        let mut expected_blocks = Vec::<&'static str>::new();
+        let mut index = start;
+        let error_index = self.index;
+        while index < error_index && index < self.tokens.len() {
+            let token = &self.tokens[index];
+            if expected_blocks.is_empty()
+                && (token.kind == TokenKind::Newline || token.kind == TokenKind::Semicolon)
+            {
+                self.index = index + 1;
+                return;
+            }
+            self.update_recovery_blocks(index, &mut expected_blocks);
+            index += 1;
+        }
+
+        while index < self.tokens.len() {
+            let token = &self.tokens[index];
+            if token.kind == TokenKind::EndOfFile {
+                self.index = index;
+                return;
+            }
+            if expected_blocks
+                .last()
+                .is_some_and(|end| is_expected_recovery_end(end, &token.text))
+            {
+                expected_blocks.pop();
+                index += 1;
+                self.index = index;
+                if expected_blocks.is_empty() {
+                    return;
+                }
+                continue;
+            }
+            if !expected_blocks.is_empty() && is_block_terminator(&token.text) {
+                self.index = index;
+                return;
+            }
+            if expected_blocks.is_empty() {
+                if token.kind == TokenKind::Newline || token.kind == TokenKind::Semicolon {
+                    self.index = index + 1;
+                    return;
+                }
+                if is_block_terminator(&token.text)
+                    || token.text.eq_ignore_ascii_case("Procedure")
+                    || token.text.eq_ignore_ascii_case("Fonction")
+                {
+                    self.index = index;
+                    return;
+                }
+            }
+            self.update_recovery_blocks(index, &mut expected_blocks);
+            index += 1;
+        }
+        self.index = self.tokens.len().saturating_sub(1);
+    }
+
+    fn parse_statement_recovering(&mut self) -> Result<Option<Statement>, Diagnostic> {
+        let start = self.index;
+        match self.parse_statement() {
+            Ok(statement) => Ok(Some(statement)),
+            Err(diagnostic) if self.recovering => {
+                self.recover_statement(diagnostic, start);
+                if self.index == start && !self.check(TokenKind::EndOfFile) {
+                    self.advance();
+                }
+                Ok(None)
+            }
+            Err(diagnostic) => Err(diagnostic),
+        }
+    }
+
+    fn update_recovery_blocks(&self, index: usize, expected: &mut Vec<&'static str>) {
+        let Some(token) = self.tokens.get(index) else {
+            return;
+        };
+        let ending = if token.text.eq_ignore_ascii_case("Si") {
+            Some("FinSi")
+        } else if token.text.eq_ignore_ascii_case("Pour") {
+            Some("FinPour")
+        } else if token.text.eq_ignore_ascii_case("TantQue") {
+            Some("FinTantQue")
+        } else if token.text.eq_ignore_ascii_case("Repeter") {
+            Some("Jusqua")
+        } else if token.text.eq_ignore_ascii_case("Selon") {
+            Some("FinSelon")
+        } else if token.text.eq_ignore_ascii_case("Essayer") {
+            Some("FinEssayer")
+        } else {
+            None
+        };
+        if let Some(ending) = ending {
+            expected.push(ending);
+        } else if expected
+            .last()
+            .is_some_and(|end| is_expected_recovery_end(end, &token.text))
+        {
+            expected.pop();
+        }
+    }
+
+    fn recover_line(&mut self) {
+        while !self.check(TokenKind::Newline)
+            && !self.check(TokenKind::Semicolon)
+            && !self.check(TokenKind::EndOfFile)
+            && !is_top_level_boundary(&self.current().text)
+        {
+            self.advance();
+        }
+        if self.check(TokenKind::Newline) || self.check(TokenKind::Semicolon) {
+            self.advance();
+        }
+    }
+
+    fn recover_line_after(&mut self, start: usize) {
+        for index in start..self.index.min(self.tokens.len()) {
+            if self.tokens[index].kind == TokenKind::Newline
+                || self.tokens[index].kind == TokenKind::Semicolon
+            {
+                self.index = index + 1;
+                return;
+            }
+        }
+        self.recover_line();
+    }
+
+    fn recover_declaration(&mut self, diagnostic: Diagnostic, start: usize) {
+        self.diagnostics.push(diagnostic);
+        let is_struct = self
+            .tokens
+            .get(start + 2)
+            .is_some_and(|token| token.text.eq_ignore_ascii_case("Struct"));
+        if is_struct {
+            while !self.check(TokenKind::EndOfFile) {
+                if self.keyword("FinStruct") {
+                    self.advance();
+                    self.skip_newlines();
+                    return;
+                }
+                if is_top_level_boundary(&self.current().text) {
+                    return;
+                }
+                self.advance();
+            }
+        }
+        self.recover_line_after(start);
+        if self.index == start && !self.check(TokenKind::EndOfFile) {
+            self.advance();
+        }
+    }
+
+    fn recover_to_procedure_boundary(&mut self, start: usize) {
+        let mut index = self.index.max(start + 1);
+        while index < self.tokens.len() {
+            let token = &self.tokens[index];
+            if token.kind == TokenKind::EndOfFile
+                || token.text.eq_ignore_ascii_case("Procedure")
+                || token.text.eq_ignore_ascii_case("Fonction")
+            {
+                self.index = index;
+                return;
+            }
+            if token.text.eq_ignore_ascii_case("Fin")
+                || token.text.eq_ignore_ascii_case("FinProcedure")
+                || token.text.eq_ignore_ascii_case("FinFonction")
+            {
+                self.index = index + 1;
+                self.skip_newlines();
+                return;
+            }
+            index += 1;
+        }
+        self.index = self.tokens.len().saturating_sub(1);
+    }
+
     fn skip_expression_newlines(&mut self) {
         while self.parenthesis_depth > 0 && self.check(TokenKind::Newline) {
             self.advance();
@@ -108,14 +328,59 @@ impl Parser {
         self.parse_file(true)
     }
 
+    pub fn parse_recovering(mut self) -> RecoverableParse {
+        self.recovering = true;
+        self.parse_recovering_file(false)
+    }
+
+    pub fn parse_module_recovering(mut self) -> RecoverableParse {
+        self.recovering = true;
+        self.parse_recovering_file(true)
+    }
+
+    fn parse_recovering_file(mut self, allow_fragment: bool) -> RecoverableParse {
+        let program = match self.parse_file(allow_fragment) {
+            Ok(program) => program,
+            Err(diagnostic) => {
+                self.diagnostics.push(diagnostic);
+                empty_program()
+            }
+        };
+        RecoverableParse {
+            program,
+            diagnostics: self.diagnostics,
+        }
+    }
+
+    /// Combine lexer and parser recovery without parsing a token stream that has lexical gaps.
+    /// If lexing reported any diagnostic, only the lexical diagnostics are returned.
+    pub fn parse_lexed_recovering(lexed: LexOutput, allow_fragment: bool) -> RecoverableParse {
+        if !lexed.diagnostics.is_empty() {
+            return RecoverableParse {
+                program: empty_program(),
+                diagnostics: lexed.diagnostics,
+            };
+        }
+        let parser = Self::new(lexed.tokens);
+        if allow_fragment {
+            parser.parse_module_recovering()
+        } else {
+            parser.parse_recovering()
+        }
+    }
+
     fn parse_file(&mut self, allow_fragment: bool) -> Result<Program, Diagnostic> {
         self.skip_newlines();
         let has_header = self.keyword("Algorithme");
         if !has_header && !allow_fragment {
-            return Err(Diagnostic::parser(
+            let diagnostic = Diagnostic::parser(
                 "Every program must start with 'Algorithme'",
                 self.current().span,
-            ));
+            );
+            if !self.recovering {
+                return Err(diagnostic);
+            }
+            self.diagnostics.push(diagnostic);
         }
         let name = if has_header {
             self.advance();
@@ -124,12 +389,24 @@ impl Parser {
                     .iter()
                     .any(|word| self.current().text.eq_ignore_ascii_case(word))
             {
-                return Err(Diagnostic::parser(
+                let diagnostic = Diagnostic::parser(
                     "Expected a program name after 'Algorithme'",
                     self.current().span,
-                ));
+                );
+                if !self.recovering {
+                    return Err(diagnostic);
+                }
+                self.diagnostics.push(diagnostic);
+                if !self.check(TokenKind::Newline)
+                    && !is_top_level_boundary(&self.current().text)
+                    && !self.check(TokenKind::EndOfFile)
+                {
+                    self.advance();
+                }
+                "_incomplete".to_string()
+            } else {
+                self.advance().text.clone()
             }
-            self.advance().text.clone()
         } else {
             "_module".to_string()
         };
@@ -137,12 +414,19 @@ impl Parser {
         self.skip_newlines();
         let mut imports = Vec::new();
         while self.keyword("Importer") {
+            let start = self.index;
             let span = self.advance().span;
             if !self.check(TokenKind::String) {
-                return Err(Diagnostic::parser(
+                let diagnostic = Diagnostic::parser(
                     "Importer requires a quoted .algo path",
                     self.current().span,
-                ));
+                );
+                if !self.recovering {
+                    return Err(diagnostic);
+                }
+                self.diagnostics.push(diagnostic);
+                self.recover_line_after(start);
+                continue;
             }
             let path = self.advance().text.clone();
             imports.push(ImportDeclaration { path, span });
@@ -159,20 +443,18 @@ impl Parser {
                 && !self.keyword("Fonction")
                 && !self.check(TokenKind::EndOfFile)
             {
-                if !self.identifier() {
-                    return Err(Diagnostic::parser(
-                        "Expected a constant name",
-                        self.current().span,
-                    ));
+                let start = self.index;
+                match self.parse_constant_declaration() {
+                    Ok(constant) => constants.push(constant),
+                    Err(diagnostic) if self.recovering => {
+                        self.diagnostics.push(diagnostic);
+                        self.recover_line_after(start);
+                        if self.index == start && !self.check(TokenKind::EndOfFile) {
+                            self.advance();
+                        }
+                    }
+                    Err(diagnostic) => return Err(diagnostic),
                 }
-                let token = self.advance().clone();
-                self.consume(TokenKind::Equal, "Expected '=' after constant name")?;
-                let value = self.parse_expression()?;
-                constants.push(ConstantDeclaration {
-                    name: token.text,
-                    value,
-                    span: token.span,
-                });
                 self.skip_newlines();
             }
         }
@@ -188,22 +470,40 @@ impl Parser {
                 && !self.keyword("Debut")
                 && !self.check(TokenKind::EndOfFile)
             {
-                if self
+                let start = self.index;
+                let parsed = if self
                     .tokens
                     .get(self.index + 2)
                     .map(|t| t.text.eq_ignore_ascii_case("Struct"))
                     .unwrap_or(false)
                 {
-                    struct_declarations.push(self.parse_struct_declaration()?);
+                    self.parse_struct_declaration()
+                        .map(|value| (Some(value), None))
                 } else if self
                     .tokens
                     .get(self.index + 1)
                     .map(|t| t.kind == TokenKind::Equal)
                     .unwrap_or(false)
                 {
-                    type_declarations.push(self.parse_array_type_declaration()?);
+                    self.parse_array_type_declaration()
+                        .map(|value| (None, Some(value)))
                 } else {
-                    struct_declarations.push(self.parse_struct_declaration()?);
+                    self.parse_struct_declaration()
+                        .map(|value| (Some(value), None))
+                };
+                match parsed {
+                    Ok((structure, array_type)) => {
+                        if let Some(structure) = structure {
+                            struct_declarations.push(structure);
+                        }
+                        if let Some(array_type) = array_type {
+                            type_declarations.push(array_type);
+                        }
+                    }
+                    Err(diagnostic) if self.recovering => {
+                        self.recover_declaration(diagnostic, start);
+                    }
+                    Err(diagnostic) => return Err(diagnostic),
                 }
                 self.skip_newlines();
             }
@@ -218,20 +518,18 @@ impl Parser {
                 && !self.keyword("Debut")
                 && !self.check(TokenKind::EndOfFile)
             {
-                if !self.identifier() {
-                    return Err(Diagnostic::parser(
-                        "Expected a constant name",
-                        self.current().span,
-                    ));
+                let start = self.index;
+                match self.parse_constant_declaration() {
+                    Ok(constant) => constants.push(constant),
+                    Err(diagnostic) if self.recovering => {
+                        self.diagnostics.push(diagnostic);
+                        self.recover_line_after(start);
+                        if self.index == start && !self.check(TokenKind::EndOfFile) {
+                            self.advance();
+                        }
+                    }
+                    Err(diagnostic) => return Err(diagnostic),
                 }
-                let token = self.advance().clone();
-                self.consume(TokenKind::Equal, "Expected '=' after constant name")?;
-                let value = self.parse_expression()?;
-                constants.push(ConstantDeclaration {
-                    name: token.text,
-                    value,
-                    span: token.span,
-                });
                 self.skip_newlines();
             }
         }
@@ -248,7 +546,18 @@ impl Parser {
                 if self.keyword("Procedure") || self.keyword("Fonction") {
                     break;
                 }
-                variables.push(self.parse_variable()?);
+                let start = self.index;
+                match self.parse_variable() {
+                    Ok(variable) => variables.push(variable),
+                    Err(diagnostic) if self.recovering => {
+                        self.diagnostics.push(diagnostic);
+                        self.recover_line_after(start);
+                        if self.index == start && !self.check(TokenKind::EndOfFile) {
+                            self.advance();
+                        }
+                    }
+                    Err(diagnostic) => return Err(diagnostic),
+                }
                 self.skip_newlines();
             }
         }
@@ -256,10 +565,25 @@ impl Parser {
         let mut procedures = Vec::new();
         let mut functions = Vec::new();
         while self.keyword("Procedure") || self.keyword("Fonction") {
+            let start = self.index;
             if self.keyword("Procedure") {
-                procedures.push(self.parse_procedure()?);
+                match self.parse_procedure() {
+                    Ok(procedure) => procedures.push(procedure),
+                    Err(diagnostic) if self.recovering => {
+                        self.diagnostics.push(diagnostic);
+                        self.recover_to_procedure_boundary(start);
+                    }
+                    Err(diagnostic) => return Err(diagnostic),
+                }
             } else {
-                functions.push(self.parse_function()?);
+                match self.parse_function() {
+                    Ok(function) => functions.push(function),
+                    Err(diagnostic) if self.recovering => {
+                        self.diagnostics.push(diagnostic);
+                        self.recover_to_procedure_boundary(start);
+                    }
+                    Err(diagnostic) => return Err(diagnostic),
+                }
             }
             self.skip_newlines();
         }
@@ -269,22 +593,30 @@ impl Parser {
                 .skip(index + 1)
                 .any(|other| other.name == procedure.name)
             {
-                return Err(Diagnostic::parser(
+                let diagnostic = Diagnostic::parser(
                     format!("Duplicate procedure declaration '{}'", procedure.name),
                     procedure.span,
-                ));
+                );
+                if !self.recovering {
+                    return Err(diagnostic);
+                }
+                self.diagnostics.push(diagnostic);
             }
             if functions
                 .iter()
                 .any(|function| function.name == procedure.name)
             {
-                return Err(Diagnostic::parser(
+                let diagnostic = Diagnostic::parser(
                     format!(
                         "Duplicate declaration '{}' for procedure/function identifier",
                         procedure.name
                     ),
                     procedure.span,
-                ));
+                );
+                if !self.recovering {
+                    return Err(diagnostic);
+                }
+                self.diagnostics.push(diagnostic);
             }
         }
         for (index, function) in functions.iter().enumerate() {
@@ -293,10 +625,14 @@ impl Parser {
                 .skip(index + 1)
                 .any(|other| other.name == function.name)
             {
-                return Err(Diagnostic::parser(
+                let diagnostic = Diagnostic::parser(
                     format!("Duplicate function declaration '{}'", function.name),
                     function.span,
-                ));
+                );
+                if !self.recovering {
+                    return Err(diagnostic);
+                }
+                self.diagnostics.push(diagnostic);
             }
         }
 
@@ -314,29 +650,58 @@ impl Parser {
             });
         }
         if !self.keyword("Debut") {
-            return Err(Diagnostic::parser("Expected 'Debut'", self.current().span));
+            let diagnostic = Diagnostic::parser("Expected 'Debut'", self.current().span);
+            if !self.recovering {
+                return Err(diagnostic);
+            }
+            self.diagnostics.push(diagnostic);
+            while !self.keyword("Debut") && !self.check(TokenKind::EndOfFile) {
+                self.advance();
+            }
+            if self.check(TokenKind::EndOfFile) {
+                return Ok(Program {
+                    name,
+                    imports,
+                    constants,
+                    type_declarations,
+                    struct_declarations,
+                    variables,
+                    procedures,
+                    functions,
+                    statements: Vec::new(),
+                });
+            }
         }
         self.advance();
         self.skip_newlines();
 
         let mut statements = Vec::new();
         while !self.keyword("Fin") && !self.check(TokenKind::EndOfFile) {
-            statements.push(self.parse_statement()?);
+            if let Some(statement) = self.parse_statement_recovering()? {
+                statements.push(statement);
+            }
             self.skip_newlines();
         }
         if !self.keyword("Fin") {
-            return Err(Diagnostic::parser(
+            let diagnostic = Diagnostic::parser(
                 "Expected 'Fin' at the end of the main block",
                 self.current().span,
-            ));
+            );
+            if !self.recovering {
+                return Err(diagnostic);
+            }
+            self.diagnostics.push(diagnostic);
+        } else {
+            self.advance();
         }
-        self.advance();
         self.skip_newlines();
         if !self.check(TokenKind::EndOfFile) {
-            return Err(Diagnostic::parser(
-                "Unexpected content after 'Fin'",
-                self.current().span,
-            ));
+            let diagnostic =
+                Diagnostic::parser("Unexpected content after 'Fin'", self.current().span);
+            if !self.recovering {
+                return Err(diagnostic);
+            }
+            self.diagnostics.push(diagnostic);
         }
         Ok(Program {
             name,
@@ -427,6 +792,23 @@ impl Parser {
         self.named_struct_types
             .insert(name.to_ascii_lowercase(), fields.clone());
         Ok(StructDeclaration { name, fields, span })
+    }
+
+    fn parse_constant_declaration(&mut self) -> Result<ConstantDeclaration, Diagnostic> {
+        if !self.identifier() {
+            return Err(Diagnostic::parser(
+                "Expected a constant name",
+                self.current().span,
+            ));
+        }
+        let token = self.advance().clone();
+        self.consume(TokenKind::Equal, "Expected '=' after constant name")?;
+        let value = self.parse_expression()?;
+        Ok(ConstantDeclaration {
+            name: token.text,
+            value,
+            span: token.span,
+        })
     }
 
     fn parse_variable(&mut self) -> Result<VariableDeclaration, Diagnostic> {
@@ -889,7 +1271,15 @@ impl Parser {
                     self.current().span,
                 ));
             }
-            statements.push(self.parse_statement()?);
+            if self.recovering && is_block_terminator(&self.current().text) {
+                return Err(Diagnostic::parser(
+                    "Expected 'Fin' to terminate declaration",
+                    self.current().span,
+                ));
+            }
+            if let Some(statement) = self.parse_statement_recovering()? {
+                statements.push(statement);
+            }
         }
     }
 
@@ -944,7 +1334,9 @@ impl Parser {
                     self.advance();
                     self.skip_newlines();
                     while !self.keyword("FinSelon") && !self.check(TokenKind::EndOfFile) {
-                        else_body.push(self.parse_statement()?);
+                        if let Some(statement) = self.parse_statement_recovering()? {
+                            else_body.push(statement);
+                        }
                         self.skip_newlines();
                     }
                     break;
@@ -974,7 +1366,9 @@ impl Parser {
                     if self.is_selection_case_start() {
                         break;
                     }
-                    body.push(self.parse_statement()?);
+                    if let Some(statement) = self.parse_statement_recovering()? {
+                        body.push(statement);
+                    }
                     self.skip_newlines();
                 }
                 cases.push(SelectionCase {
@@ -1472,7 +1866,15 @@ impl Parser {
                     self.current().span,
                 ));
             }
-            statements.push(self.parse_statement()?);
+            if self.recovering && is_block_terminator(&self.current().text) {
+                return Err(Diagnostic::parser(
+                    format!("Expected '{}' to terminate the block", expected),
+                    self.current().span,
+                ));
+            }
+            if let Some(statement) = self.parse_statement_recovering()? {
+                statements.push(statement);
+            }
         }
     }
 
@@ -1844,5 +2246,204 @@ impl Parser {
             }
             _ => Err(Diagnostic::parser("Expected an expression", token.span)),
         }
+    }
+}
+
+fn is_block_terminator(text: &str) -> bool {
+    [
+        "FinSi",
+        "FinPour",
+        "FinTantQue",
+        "Jusqua",
+        "Jusqu'a",
+        "FinSelon",
+        "Attraper",
+        "Finalement",
+        "FinEssayer",
+        "FinProcedure",
+        "FinFonction",
+        "FinStruct",
+        "Fin",
+        "Sinon",
+    ]
+    .iter()
+    .any(|keyword| text.eq_ignore_ascii_case(keyword))
+}
+
+fn is_expected_recovery_end(expected: &str, actual: &str) -> bool {
+    actual.eq_ignore_ascii_case(expected)
+        || expected.eq_ignore_ascii_case("Jusqua") && actual.eq_ignore_ascii_case("Jusqu'a")
+}
+
+fn is_top_level_boundary(text: &str) -> bool {
+    [
+        "Importer",
+        "Types",
+        "Constantes",
+        "Variables",
+        "Debut",
+        "Procedure",
+        "Fonction",
+        "Fin",
+    ]
+    .iter()
+    .any(|keyword| text.eq_ignore_ascii_case(keyword))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::Lexer;
+
+    fn recover(source: &str) -> RecoverableParse {
+        let tokens = Lexer::new(source).tokenize().unwrap();
+        Parser::new(tokens).parse_recovering()
+    }
+
+    #[test]
+    fn collects_independent_statement_errors_and_retains_valid_following_statements() {
+        let parsed = recover(
+            "Algorithme Recovery\nDebut\nx =\nEcrire(\"kept one\")\ny =\nEcrire(\"kept two\")\nFin",
+        );
+        assert_eq!(parsed.diagnostics.len(), 2);
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.category == "Syntax error")
+        );
+        assert_eq!(parsed.program().statements.len(), 2);
+        assert!(parsed.into_program().is_err());
+    }
+
+    #[test]
+    fn missing_expression_does_not_turn_the_bad_statement_into_an_ast_node() {
+        let parsed = recover("Algorithme Recovery\nDebut\nx =\nEcrire(1)\nFin");
+        assert_eq!(parsed.diagnostics.len(), 1);
+        assert_eq!(parsed.program().statements.len(), 1);
+        assert!(matches!(
+            parsed.program().statements[0],
+            Statement::Write { .. }
+        ));
+    }
+
+    #[test]
+    fn missing_delimiter_is_reported_and_eof_terminates_recovery() {
+        let parsed = recover("Algorithme Recovery\nDebut\nEcrire(1\nFin");
+        assert!(!parsed.diagnostics.is_empty());
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("Expected ')'"))
+        );
+    }
+
+    #[test]
+    fn nested_conditional_retains_valid_statements_around_bad_statement() {
+        let parsed = recover(
+            "Algorithme Recovery\nDebut\nSi VRAI Alors\nx =\nEcrire(\"kept\")\nFinSi\nEcrire(\"outside\")\nFin",
+        );
+        assert_eq!(parsed.diagnostics.len(), 1);
+        assert_eq!(parsed.program().statements.len(), 2);
+        match &parsed.program().statements[0] {
+            Statement::IfStatement { then_body, .. } => {
+                assert_eq!(then_body.len(), 1);
+                assert!(matches!(then_body[0], Statement::Write { .. }));
+            }
+            _ => panic!("expected conditional"),
+        }
+    }
+
+    #[test]
+    fn nested_loop_recovery_preserves_loop_closers_and_following_statement() {
+        let parsed = recover(
+            "Algorithme Recovery\nVariables\ni, j: entier\nDebut\nPour i De 1 A 2 Faire\nPour j De 1 A 2 Faire\nx =\nEcrire(i + j)\nFinPour\nFinPour\nEcrire(\"after\")\nFin",
+        );
+        assert_eq!(parsed.diagnostics.len(), 1);
+        assert_eq!(parsed.program().statements.len(), 2);
+        match &parsed.program().statements[0] {
+            Statement::ForStatement { body, .. } => match &body[0] {
+                Statement::ForStatement { body, .. } => assert_eq!(body.len(), 1),
+                _ => panic!("expected nested loop"),
+            },
+            _ => panic!("expected loop"),
+        }
+    }
+
+    #[test]
+    fn try_catch_finally_sections_survive_statement_recovery() {
+        let parsed = recover(
+            "Algorithme Recovery\nDebut\nEssayer\nx =\nEcrire(1)\nAttraper\nEcrire(2)\nFinalement\nEcrire(3)\nFinEssayer\nEcrire(4)\nFin",
+        );
+        assert_eq!(parsed.diagnostics.len(), 1);
+        assert_eq!(parsed.program().statements.len(), 2);
+        match &parsed.program().statements[0] {
+            Statement::TryCatch {
+                try_body,
+                catch_body,
+                finally_body,
+                ..
+            } => {
+                assert_eq!(try_body.len(), 1);
+                assert_eq!(catch_body.as_ref().unwrap().len(), 1);
+                assert_eq!(finally_body.as_ref().unwrap().len(), 1);
+            }
+            _ => panic!("expected try/catch/finally statement"),
+        }
+    }
+
+    #[test]
+    fn malformed_constant_does_not_discard_later_constant_or_program_body() {
+        let parsed =
+            recover("Algorithme Recovery\nConstantes\nBAD =\nGOOD = 2\nDebut\nEcrire(GOOD)\nFin");
+        assert_eq!(parsed.diagnostics.len(), 1);
+        assert_eq!(parsed.program().constants.len(), 1);
+        assert_eq!(parsed.program().constants[0].name, "GOOD");
+        assert_eq!(parsed.program().statements.len(), 1);
+    }
+
+    #[test]
+    fn malformed_variable_and_procedure_do_not_discard_later_declarations() {
+        let parsed = recover(
+            "Algorithme Recovery\nVariables\nbad entier\ngood: entier\nProcedure Broken(\nDebut\nEcrire(1)\nFinProcedure\nProcedure Kept()\nDebut\nEcrire(2)\nFinProcedure\nFonction KeptFunction(): entier\nDebut\nKeptFunction = 3\nFinFonction\nDebut\nEcrire(good)\nFin",
+        );
+        assert!(parsed.diagnostics.len() >= 2);
+        assert_eq!(parsed.program().variables.len(), 1);
+        assert_eq!(parsed.program().variables[0].names[0].name, "good");
+        assert_eq!(parsed.program().procedures.len(), 1);
+        assert_eq!(parsed.program().procedures[0].name, "Kept");
+        assert_eq!(parsed.program().functions.len(), 1);
+        assert_eq!(parsed.program().functions[0].name, "KeptFunction");
+        assert_eq!(parsed.program().statements.len(), 1);
+    }
+
+    #[test]
+    fn missing_block_terminator_reports_error_without_fabricating_block_node() {
+        let parsed = recover("Algorithme Recovery\nDebut\nSi VRAI Alors\nEcrire(1)\nFin");
+        assert!(!parsed.diagnostics.is_empty());
+        assert!(parsed.program().statements.is_empty());
+    }
+
+    #[test]
+    fn lexical_diagnostics_prevent_parsing_recovered_token_gaps() {
+        let lexed =
+            Lexer::new("Algorithme Recovery\nDebut\n@\nEcrire(1)\nFin").tokenize_recovering();
+        let lexical_count = lexed.diagnostics.len();
+        let parsed = Parser::parse_lexed_recovering(lexed, false);
+        assert_eq!(parsed.diagnostics.len(), lexical_count);
+        assert!(parsed.program().statements.is_empty());
+    }
+
+    #[test]
+    fn valid_source_produces_the_same_ast_and_can_be_extracted() {
+        let source = "Algorithme Same\nVariables\nx: entier\nDebut\nx = 1 + 2\nEcrire(x)\nFin";
+        let strict = Parser::new(Lexer::new(source).tokenize().unwrap())
+            .parse()
+            .unwrap();
+        let recovered = recover(source);
+        assert!(recovered.diagnostics.is_empty());
+        assert_eq!(recovered.program(), &strict);
+        assert_eq!(recovered.into_program().unwrap(), strict);
     }
 }

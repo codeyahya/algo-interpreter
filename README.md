@@ -9,8 +9,8 @@ The detailed language documentation for learners and AI coding agents is indexed
 
 ```powershell
 cargo build
-cargo run -- examples/ForTest.algo
-cargo run -- --check examples/ForTest.algo
+cargo run -- code_examples/Condition.algo
+cargo run -- --check code_examples/Condition.algo
 ```
 
 ## Examples

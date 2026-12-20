@@ -110,13 +110,8 @@ impl SemanticAnalyzer {
         let key = format!("{}:{}:{}:{}", category, span.start, span.end, message);
         if self.diagnostics_keys.insert(key) {
             let diagnostic = match category {
-                "Type error" => Diagnostic::type_error(message, span),
-                "Semantic error" => Diagnostic {
-                    category: "Semantic error",
-                    message,
-                    span,
-                    filename: None,
-                },
+                "Type error" => Diagnostic::semantic_type_error(message, span),
+                "Semantic error" => Diagnostic::semantic(message, span),
                 "Import error" => Diagnostic::import(message, span),
                 _ => Diagnostic::runtime(message, span),
             };

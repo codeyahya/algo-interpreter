@@ -1,6 +1,17 @@
 use super::{Span, Token, TokenKind};
 use crate::diagnostics::Diagnostic;
 
+/// Tokens and diagnostics produced by one complete lexical scan.
+///
+/// Recovered tokens may have gaps where invalid characters or unsupported operators were
+/// skipped. Callers must not pass them to the current parser when `diagnostics` is non-empty;
+/// parser recovery is not implemented. The legacy `tokenize` API remains fail-fast.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LexOutput {
+    pub tokens: Vec<Token>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
 pub struct Lexer<'a> {
     source: &'a str,
     chars: Vec<(usize, char)>,
@@ -32,7 +43,24 @@ impl<'a> Lexer<'a> {
     }
 
     pub fn tokenize(&mut self) -> Result<Vec<Token>, Diagnostic> {
+        let output = self.scan(false);
+        if let Some(diagnostic) = output.diagnostics.into_iter().next() {
+            Err(diagnostic)
+        } else {
+            Ok(output.tokens)
+        }
+    }
+
+    /// Scan the complete source, keeping valid tokens and collecting recoverable diagnostics.
+    /// Invalid characters are consumed one Unicode scalar at a time. Unterminated quoted
+    /// literals consume through EOF because their contents cannot be safely tokenized further.
+    pub fn tokenize_recovering(&mut self) -> LexOutput {
+        self.scan(true)
+    }
+
+    fn scan(&mut self, recover: bool) -> LexOutput {
         let mut tokens = Vec::new();
+        let mut diagnostics = Vec::new();
         let mut parenthesis_depth = 0usize;
         while let Some(c) = self.peek() {
             if c.is_whitespace() && c != '\n' {
@@ -81,32 +109,50 @@ impl<'a> Lexer<'a> {
             }
             let start = self.position();
             let token = match c {
-                '#' => self.simple(TokenKind::NotEqual, "#"),
-                '+' => self.simple(TokenKind::Plus, "+"),
-                '-' => self.simple(TokenKind::Minus, "-"),
-                '*' => self.simple(TokenKind::Star, "*"),
-                '^' => self.simple(TokenKind::Caret, "^"),
-                '/' => self.simple(TokenKind::Slash, "/"),
-                '%' => self.simple(TokenKind::Percent, "%"),
-                '=' => self.lex_equal(),
-                '(' => self.simple(TokenKind::LeftParen, "("),
-                ')' => self.simple(TokenKind::RightParen, ")"),
-                ':' => self.simple(TokenKind::Colon, ":"),
-                ',' => self.simple(TokenKind::Comma, ","),
-                '[' => self.simple(TokenKind::LeftBracket, "["),
-                ']' => self.simple(TokenKind::RightBracket, "]"),
-                '.' => self.simple(TokenKind::Dot, "."),
-                ';' => self.simple(TokenKind::Semicolon, ";"),
-                '<' => self.lex_less()?,
-                '>' => self.lex_greater(),
-                '"' | '\'' => self.lex_quoted(c)?,
-                c if c.is_ascii_digit() => self.lex_number()?,
-                c if c.is_alphabetic() || c == '_' => self.lex_identifier(),
+                '#' => Ok(self.simple(TokenKind::NotEqual, "#")),
+                '+' => Ok(self.simple(TokenKind::Plus, "+")),
+                '-' => Ok(self.simple(TokenKind::Minus, "-")),
+                '*' => Ok(self.simple(TokenKind::Star, "*")),
+                '^' => Ok(self.simple(TokenKind::Caret, "^")),
+                '/' => Ok(self.simple(TokenKind::Slash, "/")),
+                '%' => Ok(self.simple(TokenKind::Percent, "%")),
+                '=' => Ok(self.lex_equal()),
+                '(' => Ok(self.simple(TokenKind::LeftParen, "(")),
+                ')' => Ok(self.simple(TokenKind::RightParen, ")")),
+                ':' => Ok(self.simple(TokenKind::Colon, ":")),
+                ',' => Ok(self.simple(TokenKind::Comma, ",")),
+                '[' => Ok(self.simple(TokenKind::LeftBracket, "[")),
+                ']' => Ok(self.simple(TokenKind::RightBracket, "]")),
+                '.' => Ok(self.simple(TokenKind::Dot, ".")),
+                ';' => Ok(self.simple(TokenKind::Semicolon, ";")),
+                '<' => self.lex_less(),
+                '>' => Ok(self.lex_greater()),
+                '"' | '\'' => self.lex_quoted(c),
+                c if c.is_ascii_digit() => self.lex_number(),
+                c if c.is_alphabetic() || c == '_' => Ok(self.lex_identifier()),
                 _ => {
-                    return Err(Diagnostic::lexer(
+                    let diagnostic = Diagnostic::lexer(
                         format!("Unexpected character '{}'", c),
                         Span::new(start, start + c.len_utf8()),
-                    ));
+                    );
+                    if recover {
+                        self.advance();
+                    }
+                    diagnostics.push(diagnostic);
+                    if recover {
+                        continue;
+                    }
+                    break;
+                }
+            };
+            let token = match token {
+                Ok(token) => token,
+                Err(diagnostic) => {
+                    diagnostics.push(diagnostic);
+                    if recover {
+                        continue;
+                    }
+                    break;
                 }
             };
             match token.kind {
@@ -121,7 +167,10 @@ impl<'a> Lexer<'a> {
             text: String::new(),
             span: Span::new(self.source.len(), self.source.len()),
         });
-        Ok(tokens)
+        LexOutput {
+            tokens,
+            diagnostics,
+        }
     }
 
     fn is_hash_operator(tokens: &[Token], parenthesis_depth: usize) -> bool {
@@ -366,5 +415,142 @@ impl<'a> Lexer<'a> {
             "Unterminated quoted literal",
             Span::new(start, self.position()),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diagnostics::DiagnosticPhase;
+
+    fn recover(source: &str) -> LexOutput {
+        Lexer::new(source).tokenize_recovering()
+    }
+
+    #[test]
+    fn recovering_scan_collects_independent_errors_and_keeps_surrounding_tokens() {
+        let output = recover("avant $ milieu @ apres");
+        let identifiers: Vec<_> = output
+            .tokens
+            .iter()
+            .filter(|token| token.kind == TokenKind::Identifier)
+            .map(|token| token.text.as_str())
+            .collect();
+        assert_eq!(identifiers, ["avant", "milieu", "apres"]);
+        assert_eq!(output.diagnostics.len(), 2);
+        assert_eq!(output.diagnostics[0].message, "Unexpected character '$'");
+        assert_eq!(output.diagnostics[0].span, Span::new(6, 7));
+        assert_eq!(output.diagnostics[1].message, "Unexpected character '@'");
+        assert_eq!(output.diagnostics[1].span, Span::new(15, 16));
+        assert!(
+            output
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.phase == DiagnosticPhase::Lexical)
+        );
+        assert_eq!(output.tokens.last().unwrap().kind, TokenKind::EndOfFile);
+    }
+
+    #[test]
+    fn unexpected_unicode_character_has_utf8_byte_span_and_scan_continues() {
+        let source = "é 💥 fin";
+        let output = recover(source);
+        assert_eq!(output.diagnostics.len(), 1);
+        assert_eq!(output.diagnostics[0].span, Span::new(3, 7));
+        assert_eq!(
+            &source[output.diagnostics[0].span.start..output.diagnostics[0].span.end],
+            "💥"
+        );
+        assert_eq!(output.tokens[0].text, "é");
+        assert_eq!(output.tokens[1].text, "fin");
+    }
+
+    #[test]
+    fn unterminated_quoted_literal_reports_once_and_consumes_to_eof() {
+        let source = "avant \"unfinished";
+        let output = recover(source);
+        assert_eq!(output.diagnostics.len(), 1);
+        let diagnostic = &output.diagnostics[0];
+        assert_eq!(diagnostic.message, "Unterminated quoted literal");
+        assert_eq!(diagnostic.span, Span::new(6, source.len()));
+        assert_eq!(diagnostic.phase, DiagnosticPhase::Lexical);
+        assert_eq!(output.tokens[0].text, "avant");
+        assert_eq!(output.tokens.last().unwrap().kind, TokenKind::EndOfFile);
+    }
+
+    #[test]
+    fn invalid_characters_adjacent_to_tokens_are_consumed_one_at_a_time() {
+        let output = recover("x$y%@z");
+        let values: Vec<_> = output
+            .tokens
+            .iter()
+            .filter(|token| token.kind == TokenKind::Identifier)
+            .map(|token| token.text.as_str())
+            .collect();
+        assert_eq!(values, ["x", "y", "z"]);
+        assert_eq!(output.diagnostics.len(), 2);
+        assert_eq!(
+            output
+                .diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.span)
+                .collect::<Vec<_>>(),
+            [Span::new(1, 2), Span::new(4, 5)]
+        );
+    }
+
+    #[test]
+    fn incomplete_and_empty_sources_terminate_and_keep_existing_literal_rules() {
+        let empty = recover("");
+        assert!(empty.diagnostics.is_empty());
+        assert_eq!(empty.tokens.len(), 1);
+        assert_eq!(empty.tokens[0].kind, TokenKind::EndOfFile);
+
+        let incomplete = recover("42.");
+        assert!(incomplete.diagnostics.is_empty());
+        assert_eq!(incomplete.tokens[0].kind, TokenKind::Real);
+        assert_eq!(incomplete.tokens[0].text, "42.");
+
+        // Unknown escapes are currently accepted by the language and stay so here.
+        let escaped = recover("\"bad\\q\" next");
+        assert!(escaped.diagnostics.is_empty());
+        assert_eq!(escaped.tokens[0].kind, TokenKind::String);
+        assert_eq!(escaped.tokens[0].text, "badq");
+    }
+
+    #[test]
+    fn recovery_makes_progress_for_each_invalid_character() {
+        let output = recover("$%@!");
+        assert_eq!(output.diagnostics.len(), 3);
+        assert_eq!(output.diagnostics[0].span.start, 0);
+        assert_eq!(output.diagnostics[2].span.end, 4);
+        assert!(
+            output
+                .diagnostics
+                .windows(2)
+                .all(|pair| pair[0].span.end <= pair[1].span.start)
+        );
+    }
+
+    #[test]
+    fn valid_input_produces_the_same_tokens_through_both_apis() {
+        let source = "Algorithme Test\nDebut\nEcrire(\"ok\\n\", 12.5) // note\nFin";
+        let strict = Lexer::new(source).tokenize().unwrap();
+        let recovered = recover(source);
+        assert!(recovered.diagnostics.is_empty());
+        assert_eq!(recovered.tokens, strict);
+    }
+
+    #[test]
+    fn unsupported_operator_keeps_legacy_syntax_diagnostic_and_recovers_after_it() {
+        let output = recover("a <> b");
+        assert_eq!(output.diagnostics.len(), 1);
+        assert_eq!(output.diagnostics[0].category, "Syntax error");
+        assert_eq!(
+            output.diagnostics[0].message,
+            "The '<>' operator is not supported; use '#' for not equal"
+        );
+        assert_eq!(output.diagnostics[0].span, Span::new(2, 4));
+        assert!(output.tokens.iter().any(|token| token.text == "b"));
     }
 }
