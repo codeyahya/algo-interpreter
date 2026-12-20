@@ -1,0 +1,25 @@
+Algorithme BibliothequeBuiltins
+Variables
+    nombres: tableau[1..3] de entier
+    total: entier
+Debut
+    nombres[1] = 8
+    nombres[2] = 3
+    nombres[3] = 5
+
+    Ecrire("minimum:", min(nombres[1], nombres[2]))
+    Ecrire("plafond:", plafond(3.2))
+    Ecrire("reste:", modulo(17, 5))
+    Ecrire("pgcd:", pgcd(54, 24))
+    Ecrire("racine:", hypot(3, 4))
+
+    total = somme(nombres)
+    Ecrire("taille et bornes:", taille(nombres), borneinf(nombres), bornesup(nombres))
+    Ecrire("somme et moyenne:", total, moyenne(nombres))
+    Ecrire("extremes:", minimum(nombres), maximum(nombres))
+
+    Ecrire("chaine:", trim("  Bonjour  "), reverse("été"))
+    Ecrire("remplacement:", replace("banane", "na", copy("XY", 1, 1)))
+    Ecrire("repeter:", repeat("ha", 3))
+    Ecrire("commence par:", startswith("Bonjour", "Bon"))
+Fin

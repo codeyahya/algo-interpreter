@@ -1,0 +1,28 @@
+Algorithme FichierPersonnes
+
+Types
+    Personne = Struct
+        nom: chaine
+        age: entier
+        actif: booleen
+    FinStruct
+
+Variables
+    f: Fichier binaire de Personne
+    p: Personne
+
+Debut
+    f = "m7_personnes.bin"
+    p.nom = "David"
+    p.age = 19
+    p.actif = vrai
+    Ouvrir(f, W)
+    ecrire(f, p)
+    Fermer(f)
+    Ouvrir(f, L)
+    lire(f, p)
+    Ecrire(p.nom)
+    Ecrire(p.age)
+    Ecrire(p.actif)
+    Fermer(f)
+Fin

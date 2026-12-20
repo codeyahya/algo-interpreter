@@ -1,0 +1,15 @@
+Algorithme ForTest
+
+Variables
+    i: entier
+    somme: entier
+
+Debut
+    somme = 0
+
+    Pour i de 1 a 10 faire
+        somme = somme + i
+    FinPour
+
+    Ecrire(somme)
+Fin

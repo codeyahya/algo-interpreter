@@ -1,0 +1,258 @@
+Algorithme GestionVentesMagasin
+
+Types
+    Produit = Struct
+        code: entier
+        designation: chaine
+        prixUnitaire: reel
+        quantite: entier
+    FinStruct
+
+    Vente = Struct
+        numero: entier
+        codeProduit: entier
+        quantiteVendue: entier
+        montant: reel
+    FinStruct
+
+    Catalogue = tableau[1..50] de Produit
+
+Variables
+    TP: Catalogue
+    F_Ventes: Fichier binaire de Vente
+    nombreProduits, choix, i, codeRecherche, positionProduit: entier
+    codeLu, quantiteLue: entier
+    numeroLu: entier
+    designationLue: chaine
+    prixLu, seuil: reel
+
+Fonction RechercheProduit(produits: Catalogue, nombre: entier, code: entier): entier
+Variables
+    i, resultat: entier
+Debut
+    resultat = 0
+    Pour i de 1 a nombre faire
+        Si produits[i].code == code Alors
+            resultat = i
+        FinSi
+    FinPour
+    RechercheProduit = resultat
+FinFonction
+
+Fonction MontantVente(prix: reel, quantite: entier): reel
+Debut
+    MontantVente = prix * quantite
+FinFonction
+
+Fonction ChiffresCode(code: entier): entier
+Debut
+    Si code < 10 Alors
+        ChiffresCode = 1
+    Sinon
+        ChiffresCode = 1 + ChiffresCode(code div 10)
+    FinSi
+FinFonction
+
+Fonction SommeChiffres(nombre: entier): entier
+Debut
+    Si nombre < 10 Alors
+        SommeChiffres = nombre
+    Sinon
+        SommeChiffres = nombre mod 10 + SommeChiffres(nombre div 10)
+    FinSi
+FinFonction
+
+Procedure SaisirProduits()
+Variables
+    i: entier
+Debut
+    Pour i de 1 a nombreProduits faire
+        Ecrire("Produit", i, "- code positif :")
+        Lire(codeLu)
+        TantQue codeLu <= 0 faire
+            Ecrire("Le code doit etre positif :")
+            Lire(codeLu)
+        FinTantQue
+        TP[i].code = codeLu
+
+        Ecrire("Designation :")
+        Lire(designationLue)
+        TP[i].designation = designationLue
+
+        Ecrire("Prix unitaire positif :")
+        Lire(prixLu)
+        TantQue prixLu <= 0.0 faire
+            Ecrire("Le prix doit etre positif :")
+            Lire(prixLu)
+        FinTantQue
+        TP[i].prixUnitaire = prixLu
+
+        Ecrire("Quantite initiale (zero ou plus) :")
+        Lire(quantiteLue)
+        TantQue quantiteLue < 0 faire
+            Ecrire("La quantite ne peut pas etre negative :")
+            Lire(quantiteLue)
+        FinTantQue
+        TP[i].quantite = quantiteLue
+    FinPour
+FinProcedure
+
+Procedure AfficherProduits()
+Variables
+    i: entier
+Debut
+    Ecrire("Catalogue :")
+    Pour i de 1 a nombreProduits faire
+        Ecrire(TP[i].code, TP[i].designation, TP[i].prixUnitaire, TP[i].quantite)
+    FinPour
+FinProcedure
+
+Procedure EnregistrerVente()
+Variables
+    vente: Vente
+    position, numero, code, quantite: entier
+Debut
+    Ecrire("Numero de vente :")
+    Lire(numero)
+    Ecrire("Code du produit :")
+    Lire(code)
+    Ecrire("Quantite demandee :")
+    Lire(quantite)
+    position = RechercheProduit(TP, nombreProduits, code)
+
+    Si position == 0 Alors
+        Ecrire("Vente refusee : produit introuvable")
+    Sinon
+        Si quantite <= 0 Alors
+            Ecrire("Vente refusee : la quantite doit etre positive")
+        Sinon
+            Si quantite > TP[position].quantite Alors
+                Ecrire("Vente refusee : stock insuffisant")
+            Sinon
+                vente.numero = numero
+                vente.codeProduit = code
+                vente.quantiteVendue = quantite
+                vente.montant = MontantVente(TP[position].prixUnitaire, quantite)
+                TP[position].quantite = TP[position].quantite - quantite
+                Ouvrir(F_Ventes, A)
+                Ecrire(F_Ventes, vente)
+                Fermer(F_Ventes)
+                Ecrire("Vente enregistree :", vente.numero, vente.montant)
+            FinSi
+        FinSi
+    FinSi
+FinProcedure
+
+Procedure AfficherVentes(montantMinimum: reel)
+Variables
+    vente: Vente
+Debut
+    Ouvrir(F_Ventes, L)
+    TantQue NON EOF(F_Ventes) faire
+        Lire(F_Ventes, vente)
+        Si vente.montant > montantMinimum Alors
+            Ecrire(vente.numero, vente.codeProduit, vente.quantiteVendue, vente.montant)
+        FinSi
+    FinTantQue
+    Fermer(F_Ventes)
+FinProcedure
+
+Procedure StatistiquesVentes()
+Variables
+    vente: Vente
+    nombreVentes, quantitesSuperieures: entier
+    chiffreAffaires, moyenne, montantMax: reel
+    numeroVenteMax: entier
+Debut
+    nombreVentes = 0
+    quantitesSuperieures = 0
+    chiffreAffaires = 0.0
+    montantMax = 0.0
+    numeroVenteMax = 0
+
+    Ouvrir(F_Ventes, L)
+    TantQue NON EOF(F_Ventes) faire
+        Lire(F_Ventes, vente)
+        nombreVentes = nombreVentes + 1
+        chiffreAffaires = chiffreAffaires + vente.montant
+        Si vente.montant > montantMax ou nombreVentes == 1 Alors
+            montantMax = vente.montant
+            numeroVenteMax = vente.numero
+        FinSi
+        Si vente.quantiteVendue > 5 Alors
+            quantitesSuperieures = quantitesSuperieures + 1
+        FinSi
+    FinTantQue
+    Fermer(F_Ventes)
+
+    Si nombreVentes == 0 Alors
+        Ecrire("Aucune vente enregistree")
+    Sinon
+        moyenne = chiffreAffaires / nombreVentes
+        Ecrire("Nombre de ventes :", nombreVentes)
+        Ecrire("Chiffre d'affaires :", chiffreAffaires)
+        Ecrire("Vente la plus elevee :", numeroVenteMax, montantMax)
+        Ecrire("Ventes de quantite superieure a 5 :", quantitesSuperieures)
+        Ecrire("Montant moyen :", moyenne)
+    FinSi
+FinProcedure
+
+Debut
+    F_Ventes = "ventes_magasin.bin"
+    Ouvrir(F_Ventes, W)
+    Fermer(F_Ventes)
+
+    nombreProduits = 0
+    TantQue nombreProduits < 1 ou nombreProduits > 50 faire
+        Ecrire("Nombre de produits (1..50) :")
+        Lire(nombreProduits)
+    FinTantQue
+    SaisirProduits()
+
+    choix = -1
+    TantQue choix # 0 faire
+        Ecrire("=== MENU ===")
+        Ecrire("1 Afficher les produits")
+        Ecrire("2 Enregistrer une vente")
+        Ecrire("3 Ventes depassant un montant")
+        Ecrire("4 Statistiques des ventes")
+        Ecrire("5 Rechercher un produit")
+        Ecrire("0 Quitter")
+        Lire(choix)
+
+        Si choix == 1 Alors
+            AfficherProduits()
+        Sinon
+            Si choix == 2 Alors
+                EnregistrerVente()
+            Sinon
+                Si choix == 3 Alors
+                    Ecrire("Montant minimum :")
+                    Lire(seuil)
+                    AfficherVentes(seuil)
+                Sinon
+                    Si choix == 4 Alors
+                        StatistiquesVentes()
+                    Sinon
+                        Si choix == 5 Alors
+                            Ecrire("Code a rechercher :")
+                            Lire(codeRecherche)
+                            positionProduit = RechercheProduit(TP, nombreProduits, codeRecherche)
+                            Si positionProduit == 0 Alors
+                                Ecrire("Produit introuvable")
+                            Sinon
+                                Ecrire("Produit trouve :", TP[positionProduit].code, TP[positionProduit].designation)
+                                Ecrire("Nombre de chiffres :", ChiffresCode(TP[positionProduit].code))
+                                Ecrire("Somme des chiffres :", SommeChiffres(TP[positionProduit].code))
+                            FinSi
+                        Sinon
+                            Si choix # 0 Alors
+                                Ecrire("Option invalide")
+                            FinSi
+                        FinSi
+                    FinSi
+                FinSi
+            FinSi
+        FinSi
+    FinTantQue
+Fin

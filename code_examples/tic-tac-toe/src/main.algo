@@ -1,0 +1,84 @@
+Algorithme test_app1
+types
+    tab = tableau [1..9] de caractere
+
+variables
+    player: caractere 
+    pc: caractere
+    t: tab
+    index: entier
+
+
+
+procedure DrawBoard(t: tab) 
+variables
+debut 
+    Ecrire("     |     |     ")
+    Ecrire("  "+ t[1] + "  |  "+ t[2] + "  |  "+ t[3] + "  ")
+    Ecrire("     |     |     ")
+    Ecrire("_________________")
+    Ecrire("     |     |     ")
+    Ecrire("  "+ t[4] + "  |  "+ t[5] + "  |  "+ t[6] + "  ")
+    Ecrire("     |     |     ")
+    Ecrire("_________________")
+    Ecrire("     |     |     ")
+    Ecrire("  "+ t[7] + "  |  "+ t[8] + "  |  "+ t[9] + "  ")
+    Ecrire("     |     |     ")
+
+fin 
+
+fonction EmptySquares(t: tab): booleen
+variables 
+    check: booleen 
+    i: entier
+debut
+    check = faux 
+    i = 1
+
+    tantque ((i < 8) et (non check)) faire
+        si t[i] == " " alors 
+            check = vrai
+        finsi
+        i = i + 1
+    fintantque
+
+    EmptySquares = check 
+fin 
+
+procedure UserInput(var t: tab)
+variables
+    pos: entier
+debut 
+
+    Ecrire("Entrer position: (1-9): ")
+    Lire(pos)
+    t[pos] = player
+    Ecrire("Pos:", pos)
+
+fin
+
+procedure PcRand(var t: tab)
+variables
+    rand: entier 
+debut 
+    repeter
+        rand = alea(1, 9) 
+    jusqua (t[rand] == " ")
+
+    t[rand] = pc
+fin
+
+Debut
+    player = "X" 
+    pc = "O"
+    Ecrire("Hello from Algo!")
+    Ecrire("User:", player, "\nPC:", pc)
+    pour index de 1 a 9 faire 
+        t[index] = " "
+    finpour
+    tantque EmptySquares(t) faire 
+        DrawBoard(t)
+        UserInput(t)
+        PcRand(t)
+    fintantque 
+Fin

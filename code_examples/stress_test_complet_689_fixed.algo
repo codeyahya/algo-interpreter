@@ -1,0 +1,692 @@
+Algorithme StressTestComplet
+# ============================================================
+# STRESS TEST GLOBAL DE L'INTERPRETEUR ALGORITHMIQUE
+# Couvre types, variables, expressions, tableaux, structures,
+# procedures, fonctions, recursion, fichiers, E/S et bibliotheque.
+# ============================================================
+Types
+    TAdresse = Struct
+        rue: chaine
+        ville: chaine
+        codePostal: entier
+    FinStruct
+
+    TEtudiant = Struct
+        id: entier
+        nom: chaine
+        prenom: chaine
+        age: entier
+        moyenne: reel
+        admis: booleen
+        adresse: TAdresse
+    FinStruct
+
+    TOperation = Struct
+        code: entier
+        libelle: chaine
+        montant: reel
+        valide: booleen
+    FinStruct
+    TEtudiants = Tableau[1..10] de TEtudiant
+    TVecteur = Tableau[-5..5] de entier
+    TMatrice = Tableau[1..3, 1..4] de reel
+    TOperations = Tableau[1..8] de TOperation
+
+Variables
+    etudiants: TEtudiants
+    vecteur: TVecteur
+    matrice: TMatrice
+    operations: TOperations
+    adresseTemp: TAdresse
+    etudiantTemp: TEtudiant
+    operationTemp: TOperation
+    fTexte: Fichier texte
+    fBinaire: Fichier binaire de TOperation
+    fLecture: Fichier texte
+    i, j, k, n, compteur: entier
+    sommeEntiere, produit, resultat: entier
+    minimumLocal, maximumLocal: entier
+    borneBasse, borneHaute: entier
+    codeCar, positionTrouvee: entier
+    nombrePair, nombreImpair: entier
+    nombreValides, nombreInvalides: entier
+    nombreAdmis, nombreRefuses: entier
+    totalOperations: entier
+    nombreChiffres, sommeChiffres: entier
+    texte, texte2, texte3, ligne: chaine
+    caractereLu: caractere
+    moyenneGenerale, moyenneLocale: reel
+    valeurReelle, valeurAbsolue: reel
+    angle, resultatMath: reel
+    aleatoire: entier
+    condition, trouve, fini: booleen
+    Age, age, AGE: entier
+    resultatTri: TVecteur
+# ============================================================
+# FONCTIONS UTILITAIRES ET RECURSIVES
+# ============================================================
+
+Fonction Factorielle(x: entier): entier
+Variables
+    temporaire: entier
+Debut
+    Si x <= 1 Alors
+        Factorielle = 1
+    Sinon
+        temporaire = x - 1
+        Factorielle = x * Factorielle(temporaire)
+    FinSi
+Fin
+Fonction Fibonacci(x: entier): entier
+Debut
+    Si x <= 0 Alors
+        Fibonacci = 0
+    Sinon
+        Si x == 1 Alors
+            Fibonacci = 1
+        Sinon
+            Fibonacci = Fibonacci(x - 1) + Fibonacci(x - 2)
+        FinSi
+    FinSi
+Fin
+
+Fonction PuissanceEntiere(base, exposant: entier): entier
+Debut
+    Si exposant == 0 Alors
+        PuissanceEntiere = 1
+    Sinon
+        Si exposant < 0 Alors
+            PuissanceEntiere = 0
+        Sinon
+            PuissanceEntiere = base * PuissanceEntiere(base, exposant - 1)
+        FinSi
+    FinSi
+Fin
+
+Fonction SommeChiffres(x: entier): entier
+Debut
+    Si x < 10 Alors
+        SommeChiffres = x
+    Sinon
+        SommeChiffres = (x mod 10) + SommeChiffres(x div 10)
+    FinSi
+Fin
+Fonction CompterChiffres(x: entier): entier
+Debut
+    Si x < 10 Alors
+        CompterChiffres = 1
+    Sinon
+        CompterChiffres = 1 + CompterChiffres(x div 10)
+    FinSi
+Fin
+
+Fonction EstPair(x: entier): booleen
+Debut
+    EstPair = (x mod 2) == 0
+Fin
+
+Fonction MaximumDeux(a, b: entier): entier
+Debut
+    Si a > b Alors
+        MaximumDeux = a
+    Sinon
+        MaximumDeux = b
+    FinSi
+Fin
+Fonction CalculerMoyenne(a, b, c: reel): reel
+Debut
+    CalculerMoyenne = (a + b + c) / 3
+Fin
+
+Fonction InverserNombre(x: entier): entier
+Variables
+    reste, quotient, inverse: entier
+Debut
+    quotient = x
+    inverse = 0
+    TantQue quotient > 0 Faire
+        reste = quotient mod 10
+        inverse = inverse * 10 + reste
+        quotient = quotient div 10
+    FinTantQue
+    InverserNombre = inverse
+Fin
+# ============================================================
+# PROCEDURES DE MANIPULATION DES STRUCTURES
+# ============================================================
+
+Procedure InitialiserEtudiant(pos: entier, identifiant: entier, nomEtudiant: chaine, prenomEtudiant: chaine, note: reel)
+Debut
+    etudiants[pos].id = identifiant
+    etudiants[pos].nom = nomEtudiant
+    etudiants[pos].prenom = prenomEtudiant
+    etudiants[pos].age = 18 + pos
+    etudiants[pos].moyenne = note
+    etudiants[pos].admis = note >= 10
+    etudiants[pos].adresse.rue = "Rue principale"
+    etudiants[pos].adresse.ville = "Sousse"
+    etudiants[pos].adresse.codePostal = 4000
+Fin
+Procedure AfficherEtudiant(e: TEtudiant)
+Debut
+    Ecrire("ID:", e.id)
+    Ecrire("Nom:", e.nom, e.prenom)
+    Ecrire("Age:", e.age)
+    Ecrire("Moyenne:", e.moyenne)
+    Ecrire("Admis:", e.admis)
+    Ecrire("Adresse:", e.adresse.rue, e.adresse.ville)
+Fin
+
+Procedure EchangerEntiers(a, b: entier)
+Variables
+    temporaire: entier
+Debut
+    temporaire = a
+    a = b
+    b = temporaire
+Fin
+
+Procedure RemplirVecteur()
+Variables
+    indice: entier
+Debut
+    Pour indice de -5 a 5 faire
+        vecteur[indice] = indice * indice - 3 * indice
+    FinPour
+Fin
+Procedure AfficherVecteur()
+Variables
+    indice: entier
+Debut
+    Pour indice de borneinf(vecteur) a bornesup(vecteur) faire
+        Ecrire("V[", indice, "] =", vecteur[indice])
+    FinPour
+Fin
+
+Procedure RemplirMatrice()
+Variables
+    ligneM, colonneM: entier
+Debut
+    Pour ligneM de 1 a 3 faire
+        Pour colonneM de 1 a 4 faire
+            matrice[ligneM, colonneM] = ligneM * 10 + colonneM
+        FinPour
+    FinPour
+Fin
+
+Procedure AfficherMatrice()
+Variables
+    ligneM, colonneM: entier
+Debut
+    Pour ligneM de 1 a 3 faire
+        Pour colonneM de 1 a 4 faire
+            Ecrire(matrice[ligneM, colonneM])
+        FinPour
+    FinPour
+Fin
+Procedure EchangerEtudiants(a, b: entier)
+Variables
+    temporaire: TEtudiant
+Debut
+    temporaire = etudiants[a]
+    etudiants[a] = etudiants[b]
+    etudiants[b] = temporaire
+Fin
+
+Procedure TrierEtudiants()
+Variables
+    a, b: entier
+Debut
+    Pour a de 1 a 9 faire
+        Pour b de 1 a 10 - a faire
+            Si etudiants[b].moyenne < etudiants[b + 1].moyenne Alors
+                EchangerEtudiants(b, b + 1)
+            FinSi
+        FinPour
+    FinPour
+Fin
+
+Procedure EnregistrerOperation(pos: entier, codeOp: entier, libelleOp: chaine, montantOp: reel)
+Debut
+    operations[pos].code = codeOp
+    operations[pos].libelle = libelleOp
+    operations[pos].montant = montantOp
+    operations[pos].valide = montantOp >= 0
+Fin
+# ============================================================
+# INITIALISATION ET TYPES PRIMITIFS
+# ============================================================
+Debut
+    Ecrire("=== DEBUT DU STRESS TEST ===")
+    Ecrire("Types entiers, reels, chaines, caracteres et booleens")
+
+    Age = 19
+    age = 20
+    AGE = 21
+    Ecrire("Variables sensibles a la casse:", Age, age, AGE)
+
+    sommeEntiere = 12 + 8 * 3 - 4
+    produit = (sommeEntiere div 2) * 3
+    resultat = produit mod 7
+    valeurReelle = 12.5 + 3.75 * 2
+    valeurAbsolue = abs(-42.75)
+    condition = (sommeEntiere > 0) ET (produit # 0)
+    Ecrire("Expressions:", sommeEntiere, produit, resultat)
+    Ecrire("Reels:", valeurReelle, valeurAbsolue)
+    Ecrire("Booleen:", condition)
+    Si condition ET NON EstPair(7) Alors
+        Ecrire("Conditions composees validees")
+    Sinon
+        Ecrire("Branche alternative")
+    FinSi
+
+    Si Age < age OU AGE == 21 Alors
+        Ecrire("Operateurs relationnels et logiques valides")
+    FinSi
+
+    compteur = 0
+    nombrePair = 0
+    nombreImpair = 0
+    Pour i de 1 a 20 faire
+        compteur = compteur + 1
+        Si EstPair(i) Alors
+            nombrePair = nombrePair + 1
+        Sinon
+            nombreImpair = nombreImpair + 1
+        FinSi
+    FinPour
+    Ecrire("Compteur:", compteur)
+    Ecrire("Pairs:", nombrePair, "Impairs:", nombreImpair)
+    i = 0
+    TantQue i < 5 Faire
+        Ecrire("TantQue iteration:", i)
+        i = i + 1
+    FinTantQue
+
+    i = 0
+    Repeter
+        i = i + 1
+        Ecrire("Repeter iteration:", i)
+    JusquA i >= 5
+
+    # ========================================================
+    # TABLEAUX: BORNES NEGATIVES, ACCES, MODIFICATION, PARCOURS
+    # ========================================================
+    RemplirVecteur()
+    AfficherVecteur()
+    borneBasse = borneinf(vecteur)
+    borneHaute = bornesup(vecteur)
+    Ecrire("Bornes vecteur:", borneBasse, borneHaute)
+    Ecrire("Taille vecteur:", taille(vecteur))
+    Ecrire("Somme vecteur:", somme(vecteur))
+    Ecrire("Moyenne vecteur:", moyenne(vecteur))
+    Ecrire("Minimum vecteur:", minimum(vecteur))
+    Ecrire("Maximum vecteur:", maximum(vecteur))
+
+    vecteur[-5] = 100
+    vecteur[0] = -100
+    vecteur[5] = 500
+    Ecrire("Extremites modifiees:", vecteur[-5], vecteur[0], vecteur[5])
+
+    RemplirMatrice()
+    AfficherMatrice()
+    Ecrire("Matrice 2D:", matrice[1, 1], matrice[2, 3], matrice[3, 4])
+    # ========================================================
+    # TABLEAUX: FONCTIONS DE TRANSFORMATION
+    # ========================================================
+
+    resultatTri = trier(vecteur)
+    Ecrire("Vecteur trie, premier:", resultatTri[borneinf(resultatTri)])
+    Ecrire("Vecteur trie, dernier:", resultatTri[bornesup(resultatTri)])
+    resultatTri = inverser(vecteur)
+    Ecrire("Vecteur inverse, premier:", resultatTri[borneinf(resultatTri)])
+    Ecrire("Vecteur inverse, dernier:", resultatTri[bornesup(resultatTri)])
+
+    # ========================================================
+    # STRUCTURES, TABLEAUX DE STRUCTURES ET CHAMPS IMBRIQUES
+    # ========================================================
+    InitialiserEtudiant(1, 1001, "Amine", "Ali", 15.5)
+    InitialiserEtudiant(2, 1002, "Bilel", "Sami", 9.75)
+    InitialiserEtudiant(3, 1003, "Chiraz", "Meriem", 17.25)
+    InitialiserEtudiant(4, 1004, "Dorra", "Nour", 12.0)
+    InitialiserEtudiant(5, 1005, "Fares", "Yassine", 8.5)
+    InitialiserEtudiant(6, 1006, "Hana", "Ines", 14.0)
+    InitialiserEtudiant(7, 1007, "Ilyes", "Karim", 10.25)
+    InitialiserEtudiant(8, 1008, "Maha", "Salma", 18.0)
+    InitialiserEtudiant(9, 1009, "Nader", "Omar", 11.5)
+    InitialiserEtudiant(10, 1010, "Rania", "Lina", 13.75)
+
+    AfficherEtudiant(etudiants[1])
+    etudiantTemp = etudiants[3]
+    Ecrire("Copie structure:", etudiantTemp.nom, etudiantTemp.moyenne)
+    etudiantTemp.adresse.ville = "Monastir"
+    Ecrire("Ville copie:", etudiantTemp.adresse.ville)
+    Ecrire("Ville originale:", etudiants[3].adresse.ville)
+
+    nombreAdmis = 0
+    nombreRefuses = 0
+    moyenneGenerale = 0
+    Pour i de 1 a 10 faire
+        moyenneGenerale = moyenneGenerale + etudiants[i].moyenne
+        Si etudiants[i].admis Alors
+            nombreAdmis = nombreAdmis + 1
+        Sinon
+            nombreRefuses = nombreRefuses + 1
+        FinSi
+    FinPour
+    moyenneGenerale = moyenneGenerale / 10
+    Ecrire("Moyenne generale:", moyenneGenerale)
+    Ecrire("Admis:", nombreAdmis, "Refuses:", nombreRefuses)
+    TrierEtudiants()
+    Ecrire("Meilleur etudiant:", etudiants[1].nom, etudiants[1].moyenne)
+    Ecrire("Dernier etudiant:", etudiants[10].nom, etudiants[10].moyenne)
+
+    # ========================================================
+    # PROCEDURES, FONCTIONS, PARAMETRES ET RECURSION
+    # ========================================================
+
+    Ecrire("Factorielle 0:", Factorielle(0))
+    Ecrire("Factorielle 1:", Factorielle(1))
+    Ecrire("Factorielle 5:", Factorielle(5))
+    Ecrire("Factorielle 8:", Factorielle(8))
+    Ecrire("Fibonacci 0:", Fibonacci(0))
+    Ecrire("Fibonacci 1:", Fibonacci(1))
+    Ecrire("Fibonacci 6:", Fibonacci(6))
+    Ecrire("Fibonacci 10:", Fibonacci(10))
+    Ecrire("Puissance 2^10:", PuissanceEntiere(2, 10))
+    Ecrire("Somme chiffres 12345:", SommeChiffres(12345))
+    Ecrire("Nombre chiffres 987654:", CompterChiffres(987654))
+    Ecrire("Maximum:", MaximumDeux(45, 78))
+    Ecrire("Moyenne fonction:", CalculerMoyenne(12.0, 15.0, 18.0))
+    Ecrire("Nombre inverse:", InverserNombre(12345))
+    # ========================================================
+    # BIBLIOTHEQUE NUMERIQUE
+    # ========================================================
+
+    Ecrire("MIN:", min(12, 45))
+    Ecrire("MAX:", max(12, 45))
+    Ecrire("ABS:", abs(-123))
+    Ecrire("PLANCHER:", plancher(12.89))
+    Ecrire("PLAFOND:", plafond(12.11))
+    Ecrire("TRONC:", tronc(-12.89))
+    Ecrire("FRAC:", frac(12.75))
+    Ecrire("MODULO:", modulo(17, 5))
+    Ecrire("SIGNE positif:", signe(42))
+    Ecrire("SIGNE negatif:", signe(-42))
+    Ecrire("PGCD:", pgcd(48, 18))
+    Ecrire("PPCM:", ppcm(12, 18))
+    Ecrire("RACINE:", racine(144))
+    Ecrire("ARRONDI:", arrondi(12.67))
+    Ecrire("ENTIER:", entier(12.99))
+    Ecrire("PI:", pi())
+    Ecrire("SIN:", sin(0))
+    Ecrire("COS:", cos(0))
+    Ecrire("TAN:", tan(0))
+    Ecrire("ARCSIN:", arcsin(0))
+    Ecrire("ARCCOS:", arccos(1))
+    Ecrire("ARCTAN:", arctan(1))
+    Ecrire("LN:", ln(1))
+    Ecrire("LOG:", log(100))
+    Ecrire("EXP:", exp(1))
+    Ecrire("HYPOT:", hypot(3, 4))
+
+    aleatoire = alea(10, 20)
+    Ecrire("ALEA inclusif:", aleatoire)
+    aleatoire = alea(-5, 5)
+    Ecrire("ALEA negatif:", aleatoire)
+    # ========================================================
+    # BIBLIOTHEQUE CHAINES ET CARACTERES
+    # ========================================================
+
+    texte = "  Algorithmique et Rust  "
+    texte2 = "Interpreteur"
+    texte3 = "Rust"
+    Ecrire("LONG:", long(texte))
+    Ecrire("COPY:", copy(texte2, 1, 5))
+    Ecrire("POSITION trouve:", position("pre", texte2))
+    Ecrire("POSITION absent:", position("xyz", texte2))
+    Ecrire("MAJUS:", majus("bonjour"))
+    Ecrire("MINUS:", minus("BONJOUR"))
+    Ecrire("TRIM:", trim(texte))
+    Ecrire("LTRIM:", ltrim(texte))
+    Ecrire("RTRIM:", rtrim(texte))
+    Ecrire("STARTSWITH:", startswith(texte2, "Inter"))
+    Ecrire("ENDSWITH:", endswith(texte2, "teur"))
+    Ecrire("CONTAINS:", contains(texte2, "pre"))
+    Ecrire("REPLACE:", replace(texte2, "pre", "PRE"))
+    Ecrire("REVERSE:", reverse("Bonjour"))
+    Ecrire("REPEAT:", repeat("ab", 3))
+    Ecrire("COMPCHAINE egal:", compchaine("abc", "abc"))
+    Ecrire("CONVCH:", convch(12345))
+    Ecrire("CONCATENATION:", "ACE" + "++" + " Algo")
+
+    caractereLu = "A"
+    codeCar = ascii(caractereLu)
+    Ecrire("ASCII:", codeCar)
+    Ecrire("CAR:", car(66))
+    Ecrire("SUCC:", succ("A"))
+    Ecrire("PRED:", pred("B"))
+    Si "abc" < "abd" Alors
+        Ecrire("Comparaison lexicographique validee")
+    FinSi
+    Si "abc" # "xyz" Alors
+        Ecrire("Inegalite avec diese validee")
+    FinSi
+
+    # ========================================================
+    # CONVERSION ET OPERATIONS DE CHAINES MUTABLES
+    # ========================================================
+
+    texte = "Bonjour le monde"
+    Efface(texte, 8, 3)
+    Ecrire("EFFACE:", texte)
+    texte2 = "ACE"
+    Insert("++", texte2, 4)
+    Ecrire("INSERT:", texte2)
+    Convch(2026, texte3)
+    Ecrire("CONVCH destination:", texte3)
+    # ========================================================
+    # SAISIE INTERACTIVE
+    # ========================================================
+
+    Ecrire("Saisir un entier pour tester Lire(variable):")
+    Lire(n)
+    Ecrire("Entier saisi:", n)
+    Ecrire("Saisir une chaine:")
+    Lire(texte)
+    Ecrire("Chaine saisie:", texte)
+    Ecrire("Saisir un reel:")
+    Lire(valeurReelle)
+    Ecrire("Reel saisi:", valeurReelle)
+
+    # ========================================================
+    # FICHIERS TEXTE: ECRITURE, LECTURE, EOF ET FERMETURE
+    # ========================================================
+    Ouvrir(fTexte, W)
+    Ecrire(fTexte, "Premiere ligne")
+    Ecrire(fTexte, "Deuxieme ligne")
+    Ecrire(fTexte, "Troisieme ligne")
+    Ecrire(fTexte, "Valeur numerique: " + convch(123))
+    Fermer(fTexte)
+
+    Ouvrir(fLecture, W)
+    Ecrire(fLecture, "Hello my fruend")
+    Fermer(fLecture)
+    Ouvrir(fLecture, L)
+    compteur = 0
+    TantQue NON EOF(fLecture) Faire
+        lire_ligne(fLecture, ligne)
+        compteur = compteur + 1
+        Ecrire("Ligne fichier:", compteur, ligne)
+    FinTantQue
+    Ecrire("Nombre de lignes:", compteur)
+    Ecrire("EOF atteint:", EOF(fLecture))
+    Fermer(fLecture)
+
+    # ========================================================
+    # FICHIERS BINAIRES: ENREGISTREMENTS DE STRUCTURES
+    # ========================================================
+    Pour i de 1 a 8 faire
+        EnregistrerOperation(i, 500 + i, "Operation " + convch(i), i * 12.5)
+    FinPour
+
+    Ouvrir(fBinaire, W)
+    Pour i de 1 a 8 faire
+        Ecrire(fBinaire, operations[i])
+    FinPour
+    Fermer(fBinaire)
+
+    Ouvrir(fBinaire, L)
+    compteur = 0
+    TantQue NON EOF(fBinaire) Faire
+        Lire(fBinaire, operationTemp)
+        compteur = compteur + 1
+        Ecrire("Operation binaire:", operationTemp.code, operationTemp.libelle)
+        Ecrire("Montant:", operationTemp.montant, operationTemp.valide)
+    FinTantQue
+    Ecrire("Enregistrements lus:", compteur)
+    Ecrire("EOF binaire:", EOF(fBinaire))
+    Fermer(fBinaire)
+    # ========================================================
+    # BOUCLES IMBRIQUEES, CAS LIMITES ET STATISTIQUES
+    # ========================================================
+
+    sommeEntiere = 0
+    produit = 1
+    Pour i de 1 a 6 faire
+        sommeEntiere = sommeEntiere + i
+        produit = produit * i
+    FinPour
+    Ecrire("Somme 1..6:", sommeEntiere)
+    Ecrire("Produit 1..6:", produit)
+
+    nombreValides = 0
+    nombreInvalides = 0
+    Pour i de 1 a 8 faire
+        Si operations[i].valide Alors
+            nombreValides = nombreValides + 1
+        Sinon
+            nombreInvalides = nombreInvalides + 1
+        FinSi
+    FinPour
+    Ecrire("Operations valides:", nombreValides)
+    Ecrire("Operations invalides:", nombreInvalides)
+    totalOperations = 0
+    Pour i de 1 a 8 faire
+        totalOperations = totalOperations + operations[i].code
+    FinPour
+    Ecrire("Total codes operations:", totalOperations)
+
+    # ========================================================
+    # TESTS SUPPLEMENTAIRES DES EXPRESSIONS ET DES FONCTIONS
+    # ========================================================
+
+    resultat = (5 + 3) * (8 - 2) div 4
+    Ecrire("Priorites arithmetiques:", resultat)
+    condition = (resultat >= 10) ET (resultat <= 20)
+    Ecrire("Intervalle booleen:", condition)
+    condition = (resultat == 12) OU (resultat == 13)
+    Ecrire("Alternative booleenne:", condition)
+    Ecrire("Factorielle 10:", Factorielle(10))
+    Ecrire("Fibonacci 12:", Fibonacci(12))
+    Ecrire("Somme chiffres 987654321:", SommeChiffres(987654321))
+    Ecrire("Chiffres 123456789:", CompterChiffres(123456789))
+    Ecrire("Inversion 908172:", InverserNombre(908172))
+    # ========================================================
+    # MATRICE: SOMMES DES LIGNES ET DES COLONNES
+    # ========================================================
+
+    Pour i de 1 a 3 faire
+        sommeEntiere = 0
+        Pour j de 1 a 4 faire
+            sommeEntiere = sommeEntiere + entier(matrice[i, j])
+        FinPour
+        Ecrire("Somme ligne:", i, sommeEntiere)
+    FinPour
+
+    Pour j de 1 a 4 faire
+        sommeEntiere = 0
+        Pour i de 1 a 3 faire
+            sommeEntiere = sommeEntiere + entier(matrice[i, j])
+        FinPour
+        Ecrire("Somme colonne:", j, sommeEntiere)
+    FinPour
+    # ========================================================
+    # TABLEAUX: RECHERCHE ET COMPTAGE
+    # ========================================================
+
+    trouve = Faux
+    positionTrouvee = 0
+    Pour i de borneinf(vecteur) a bornesup(vecteur) faire
+        Si vecteur[i] == 25 Alors
+            trouve = Vrai
+            positionTrouvee = i
+        FinSi
+    FinPour
+    Ecrire("Recherche 25:", trouve, positionTrouvee)
+
+    nombrePair = 0
+    nombreImpair = 0
+    Pour i de borneinf(vecteur) a bornesup(vecteur) faire
+        Si vecteur[i] mod 2 == 0 Alors
+            nombrePair = nombrePair + 1
+        Sinon
+            nombreImpair = nombreImpair + 1
+        FinSi
+    FinPour
+    Ecrire("Pairs tableau:", nombrePair)
+    Ecrire("Impairs tableau:", nombreImpair)
+    # ========================================================
+    # TESTS DE BORNES, COPIE ET AFFECTATION DE STRUCTURES
+    # ========================================================
+
+    adresseTemp.rue = "Avenue Habib Bourguiba"
+    adresseTemp.ville = "Sousse"
+    adresseTemp.codePostal = 4000
+    Ecrire("Adresse temporaire:", adresseTemp.rue)
+    Ecrire("Ville temporaire:", adresseTemp.ville)
+    Ecrire("Code postal:", adresseTemp.codePostal)
+
+    etudiantTemp = etudiants[2]
+    Ecrire("Etudiant copie:", etudiantTemp.id, etudiantTemp.nom)
+    etudiantTemp.age = etudiantTemp.age + 1
+    Ecrire("Age apres modification copie:", etudiantTemp.age)
+    Ecrire("Age source inchange:", etudiants[2].age)
+
+    # ========================================================
+    # TESTS ALEATOIRES REPETES ET CONTROLE DES LIMITES
+    # ========================================================
+
+    Pour i de 1 a 10 faire
+        aleatoire = alea(1, 100)
+        Ecrire("Tirage:", i, aleatoire)
+    FinPour
+
+    Pour i de 1 a 5 faire
+        aleatoire = alea(-10, 10)
+        Ecrire("Tirage signe:", aleatoire)
+    FinPour
+
+    # ========================================================
+    # TESTS DE CHAINES REPETES
+    # ========================================================
+
+    texte = "Algorithmique"
+    Pour i de 1 a long(texte) faire
+        Ecrire("Caractere:", i, texte[i])
+    FinPour
+
+    texte2 = "Programmation"
+    Ecrire("Debut chaine:", startswith(texte2, "Pro"))
+    Ecrire("Fin chaine:", endswith(texte2, "tion"))
+    Ecrire("Contient gram:", contains(texte2, "gram"))
+    Ecrire("Remplacement:", replace(texte2, "gram", "GRAM"))
+    Ecrire("Inverse chaine:", reverse(texte2))
+    Ecrire("Repetition chaine:", repeat("xy", 5))
+
+    # ========================================================
+    # FIN
+    # ========================================================
+
+    Ecrire("=== FIN DU STRESS TEST ===")
+Fin

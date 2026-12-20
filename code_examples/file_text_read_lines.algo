@@ -1,0 +1,15 @@
+Algorithme LireLignes
+
+Variables
+    f: Fichier texte
+    ligne: chaine
+
+Debut
+    f = "m7_text.txt"
+    Ouvrir(f, L)
+    TantQue NON EOF(f) faire
+        lire_ligne(f, ligne)
+        Ecrire(ligne)
+    FinTantQue
+    Fermer(f)
+Fin

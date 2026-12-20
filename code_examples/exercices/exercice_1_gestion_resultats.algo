@@ -1,0 +1,215 @@
+Algorithme GestionResultatsUniversitaires
+
+Types
+    Etudiant = Struct
+        numero: entier
+        nom: chaine
+        prenom: chaine
+        classe: chaine
+        note1: reel
+        note2: reel
+        note3: reel
+        examen: reel
+        moyenne: reel
+        decision: chaine
+    FinStruct
+
+    TableauEtudiants = tableau[1..100] de Etudiant
+
+Variables
+    T: TableauEtudiants
+    N, i, numeroRecherche, positionEtudiant: entier
+    taux: reel
+
+Fonction CalculerMoyenne(n1, n2, n3, noteExamen: reel): reel
+Variables
+    moyenneCC: reel
+Debut
+    moyenneCC = (n1 + n2 + n3) / 3.0
+    CalculerMoyenne = 0.4 * moyenneCC + 0.6 * noteExamen
+FinFonction
+
+Fonction DeterminerDecision(moyenne: reel): chaine
+Debut
+    Si moyenne >= 10.0 Alors
+        DeterminerDecision = "Admis"
+    Sinon
+        Si moyenne >= 8.0 Alors
+            DeterminerDecision = "Rattrapage"
+        Sinon
+            DeterminerDecision = "Refusé"
+        FinSi
+    FinSi
+FinFonction
+
+Fonction LireNote(): reel
+Variables
+    note: reel
+Debut
+    note = -1.0
+    TantQue note < 0.0 ou note > 20.0 faire
+        Ecrire("Saisir une note entre 0 et 20 :")
+        Lire(note)
+    FinTantQue
+    LireNote = note
+FinFonction
+
+Procedure Remplir()
+Variables
+    i, numeroLu: entier
+    texteLu: chaine
+Debut
+    Pour i de 1 a N faire
+        Ecrire("Etudiant", i, "- numero :")
+        Lire(numeroLu)
+        T[i].numero = numeroLu
+        Ecrire("Nom :")
+        Lire(texteLu)
+        T[i].nom = texteLu
+        Ecrire("Prenom :")
+        Lire(texteLu)
+        T[i].prenom = texteLu
+        Ecrire("Classe :")
+        Lire(texteLu)
+        T[i].classe = texteLu
+        Ecrire("Note de controle 1 :")
+        T[i].note1 = LireNote()
+        Ecrire("Note de controle 2 :")
+        T[i].note2 = LireNote()
+        Ecrire("Note de controle 3 :")
+        T[i].note3 = LireNote()
+        Ecrire("Note d'examen :")
+        T[i].examen = LireNote()
+        T[i].moyenne = CalculerMoyenne(T[i].note1, T[i].note2, T[i].note3, T[i].examen)
+        T[i].decision = DeterminerDecision(T[i].moyenne)
+    FinPour
+FinProcedure
+
+Fonction Recherche(etudiants: TableauEtudiants, nombre: entier, numero: entier): entier
+Variables
+    i, resultat: entier
+Debut
+    resultat = 0
+    Pour i de 1 a nombre faire
+        Si etudiants[i].numero == numero Alors
+            resultat = i
+        FinSi
+    FinPour
+    Recherche = resultat
+FinFonction
+
+Procedure AfficherListe()
+Variables
+    i: entier
+Debut
+    Pour i de 1 a N faire
+        Ecrire(T[i].numero, T[i].nom, T[i].prenom, T[i].classe, T[i].moyenne, T[i].decision)
+    FinPour
+FinProcedure
+
+Procedure Trier()
+Variables
+    i, j: entier
+    temporaire: Etudiant
+    permuter: booleen
+Debut
+    Pour i de 1 a N - 1 faire
+        Pour j de 1 a N - i faire
+            permuter = faux
+            Si T[j].moyenne < T[j + 1].moyenne Alors
+                permuter = vrai
+            Sinon
+                Si T[j].moyenne == T[j + 1].moyenne et minus(T[j].nom) > minus(T[j + 1].nom) Alors
+                    permuter = vrai
+                FinSi
+            FinSi
+            Si permuter Alors
+                temporaire = T[j]
+                T[j] = T[j + 1]
+                T[j + 1] = temporaire
+            FinSi
+        FinPour
+    FinPour
+FinProcedure
+
+Fonction TauxReussite(etudiants: TableauEtudiants, nombre: entier): reel
+Variables
+    i, admis: entier
+Debut
+    admis = 0
+    Pour i de 1 a nombre faire
+        Si etudiants[i].decision == "Admis" Alors
+            admis = admis + 1
+        FinSi
+    FinPour
+    TauxReussite = admis * 100.0 / nombre
+FinFonction
+
+Procedure Statistiques()
+Variables
+    i, admis, rattrapage, refuse, commencePar: entier
+    meilleure, faible: reel
+    lettre: chaine
+Debut
+    meilleure = T[1].moyenne
+    faible = T[1].moyenne
+    admis = 0
+    rattrapage = 0
+    refuse = 0
+    commencePar = 0
+    Ecrire("Lettre pour compter les noms :")
+    Lire(lettre)
+    Pour i de 1 a N faire
+        Si T[i].moyenne > meilleure Alors
+            meilleure = T[i].moyenne
+        FinSi
+        Si T[i].moyenne < faible Alors
+            faible = T[i].moyenne
+        FinSi
+        Si T[i].decision == "Admis" Alors
+            admis = admis + 1
+        Sinon
+            Si T[i].decision == "Rattrapage" Alors
+                rattrapage = rattrapage + 1
+            Sinon
+                refuse = refuse + 1
+            FinSi
+        FinSi
+        Si copy(T[i].nom, 1, 1) == lettre Alors
+            commencePar = commencePar + 1
+        FinSi
+    FinPour
+    Ecrire("Meilleure moyenne :", meilleure)
+    Ecrire("Etudiant en tete :", T[1].nom, T[1].prenom)
+    Ecrire("Plus faible moyenne :", faible)
+    Ecrire("Admis / Rattrapage / Refusés :", admis, rattrapage, refuse)
+    Ecrire("Noms commencant par", lettre, ":", commencePar)
+FinProcedure
+
+Debut
+    N = 0
+    TantQue N < 1 ou N > 100 faire
+        Ecrire("Nombre d'etudiants (1..100) :")
+        Lire(N)
+    FinTantQue
+
+    Remplir()
+    Ecrire("Liste initiale :")
+    AfficherListe()
+
+    Ecrire("Numero d'inscription a rechercher :")
+    Lire(numeroRecherche)
+    positionEtudiant = Recherche(T, N, numeroRecherche)
+    Si positionEtudiant == 0 Alors
+        Ecrire("Etudiant introuvable")
+    Sinon
+        Ecrire("Etudiant trouve :", T[positionEtudiant].nom, T[positionEtudiant].prenom)
+    FinSi
+
+    Trier()
+    Ecrire("Liste triee par moyenne decroissante, puis par nom :")
+    AfficherListe()
+    Statistiques()
+    taux = TauxReussite(T, N)
+    Ecrire("Taux de reussite :", taux, "%")
+Fin

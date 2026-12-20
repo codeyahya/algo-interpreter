@@ -1,0 +1,252 @@
+Algorithme SchoolAnalytics
+
+# ============================================================
+# SCHOOL RESULTS ANALYSIS
+# This program exercises typed records, arrays, procedures,
+# functions, nested conditions, loops, and string built-ins.
+# ============================================================
+
+Types
+    Etudiant = Struct
+        nom: chaine
+        age: entier
+        moyenne: reel
+        admis: booleen
+    FinStruct
+
+    GroupeEtudiants = tableau[1..8] de Etudiant
+    NotesEtudiant = tableau[1..3] de reel
+
+Variables
+    etudiants: GroupeEtudiants
+    notes: NotesEtudiant
+    temporaire: Etudiant
+    i, j, nombreEtudiants: entier
+    nombreAdmis, positionTrouvee: entier
+    sommeMoyennes, moyenneClasse: reel
+    moyenneMin, moyenneMax: reel
+    cible: chaine
+    resultatRecherche: entier
+    aReussi: booleen
+
+Fonction CalculerMoyenne(valeurs: NotesEtudiant): reel
+Variables
+    k: entier
+    somme: reel
+Debut
+    somme = 0.0
+    Pour k de 1 a 3 faire
+        somme = somme + valeurs[k]
+    FinPour
+    CalculerMoyenne = somme / 3
+FinFonction
+
+Fonction EstAdmis(moyenne: reel): booleen
+Debut
+    Si moyenne >= 10.0 Alors
+        EstAdmis = vrai
+    Sinon
+        EstAdmis = faux
+    FinSi
+FinFonction
+
+Fonction RechercherEtudiant(groupe: GroupeEtudiants, nombre: entier, nomCherche: chaine): entier
+Variables
+    k: entier
+    trouve: entier
+Debut
+    trouve = 0
+    Pour k de 1 a nombre faire
+        Si minus(groupe[k].nom) == minus(nomCherche) Alors
+            trouve = k
+        FinSi
+    FinPour
+    RechercherEtudiant = trouve
+FinFonction
+
+Fonction CompterAdmis(groupe: GroupeEtudiants, nombre: entier): entier
+Variables
+    k: entier
+    total: entier
+Debut
+    total = 0
+    Pour k de 1 a nombre faire
+        Si groupe[k].admis Alors
+            total = total + 1
+        FinSi
+    FinPour
+    CompterAdmis = total
+FinFonction
+
+Procedure AfficherEtudiant(e: Etudiant)
+Debut
+    Ecrire("Nom :", e.nom)
+    Ecrire("Age :", e.age)
+    Ecrire("Moyenne :", e.moyenne)
+    Ecrire("Admis :", e.admis)
+FinProcedure
+
+Procedure TrierEtudiants()
+Variables
+    a, b: entier
+    copie: Etudiant
+Debut
+    Pour a de 1 a nombreEtudiants - 1 faire
+        Pour b de 1 a nombreEtudiants - a faire
+            Si etudiants[b].moyenne < etudiants[b + 1].moyenne Alors
+                copie = etudiants[b]
+                etudiants[b] = etudiants[b + 1]
+                etudiants[b + 1] = copie
+            FinSi
+        FinPour
+    FinPour
+FinProcedure
+
+Debut
+    Ecrire("=== SCHOOL RESULTS ===")
+    nombreEtudiants = 8
+
+    # Student 1 grades
+    notes[1] = 15.0
+    notes[2] = 14.0
+    notes[3] = 16.0
+    etudiants[1].nom = "Amira"
+    etudiants[1].age = 18
+    etudiants[1].moyenne = CalculerMoyenne(notes)
+    etudiants[1].admis = EstAdmis(etudiants[1].moyenne)
+
+    # Student 2 grades
+    notes[1] = 8.0
+    notes[2] = 11.0
+    notes[3] = 9.0
+    etudiants[2].nom = "Youssef"
+    etudiants[2].age = 19
+    etudiants[2].moyenne = CalculerMoyenne(notes)
+    etudiants[2].admis = EstAdmis(etudiants[2].moyenne)
+
+    # Student 3 grades
+    notes[1] = 12.0
+    notes[2] = 13.0
+    notes[3] = 14.0
+    etudiants[3].nom = "Nour"
+    etudiants[3].age = 18
+    etudiants[3].moyenne = CalculerMoyenne(notes)
+    etudiants[3].admis = EstAdmis(etudiants[3].moyenne)
+
+    # Student 4 grades
+    notes[1] = 6.0
+    notes[2] = 7.0
+    notes[3] = 8.0
+    etudiants[4].nom = "Karim"
+    etudiants[4].age = 20
+    etudiants[4].moyenne = CalculerMoyenne(notes)
+    etudiants[4].admis = EstAdmis(etudiants[4].moyenne)
+
+    # Student 5 grades
+    notes[1] = 17.0
+    notes[2] = 16.0
+    notes[3] = 18.0
+    etudiants[5].nom = "Salma"
+    etudiants[5].age = 19
+    etudiants[5].moyenne = CalculerMoyenne(notes)
+    etudiants[5].admis = EstAdmis(etudiants[5].moyenne)
+
+    # Student 6 grades
+    notes[1] = 10.0
+    notes[2] = 9.0
+    notes[3] = 11.0
+    etudiants[6].nom = "Adam"
+    etudiants[6].age = 18
+    etudiants[6].moyenne = CalculerMoyenne(notes)
+    etudiants[6].admis = EstAdmis(etudiants[6].moyenne)
+
+    # Student 7 grades
+    notes[1] = 13.0
+    notes[2] = 15.0
+    notes[3] = 14.0
+    etudiants[7].nom = "Lina"
+    etudiants[7].age = 19
+    etudiants[7].moyenne = CalculerMoyenne(notes)
+    etudiants[7].admis = EstAdmis(etudiants[7].moyenne)
+
+    # Student 8 grades
+    notes[1] = 9.0
+    notes[2] = 8.0
+    notes[3] = 10.0
+    etudiants[8].nom = "Omar"
+    etudiants[8].age = 20
+    etudiants[8].moyenne = CalculerMoyenne(notes)
+    etudiants[8].admis = EstAdmis(etudiants[8].moyenne)
+
+    # Print all records before calculating the summary.
+    Pour i de 1 a nombreEtudiants faire
+        Ecrire("Etudiant", i)
+        AfficherEtudiant(etudiants[i])
+    FinPour
+
+    # Count admissions and calculate general statistics.
+    nombreAdmis = CompterAdmis(etudiants, nombreEtudiants)
+    sommeMoyennes = 0.0
+    moyenneMin = etudiants[1].moyenne
+    moyenneMax = etudiants[1].moyenne
+    Pour i de 1 a nombreEtudiants faire
+        sommeMoyennes = sommeMoyennes + etudiants[i].moyenne
+        Si etudiants[i].moyenne < moyenneMin Alors
+            moyenneMin = etudiants[i].moyenne
+        FinSi
+        Si etudiants[i].moyenne > moyenneMax Alors
+            moyenneMax = etudiants[i].moyenne
+        FinSi
+    FinPour
+    moyenneClasse = sommeMoyennes / nombreEtudiants
+
+    Ecrire("Nombre d'etudiants :", nombreEtudiants)
+    Ecrire("Nombre d'admis :", nombreAdmis)
+    Ecrire("Moyenne de classe :", moyenneClasse)
+    Ecrire("Moyenne minimale :", moyenneMin)
+    Ecrire("Moyenne maximale :", moyenneMax)
+
+    # Search is case-insensitive, and the result is a 1-based position.
+    cible = "nOuR"
+    resultatRecherche = RechercherEtudiant(etudiants, nombreEtudiants, cible)
+    Si resultatRecherche > 0 Alors
+        Ecrire("Recherche trouvee a la position :", resultatRecherche)
+        Ecrire("Nom normalise :", minus(etudiants[resultatRecherche].nom))
+    Sinon
+        Ecrire("Etudiant absent")
+    FinSi
+
+    # Find the first student below the pass mark.
+    i = 1
+    positionTrouvee = 0
+    TantQue i <= nombreEtudiants faire
+        Si etudiants[i].moyenne < 10.0 Alors
+            positionTrouvee = i
+        FinSi
+        i = i + 1
+    FinTantQue
+    Si positionTrouvee > 0 Alors
+        Ecrire("Dernier etudiant sous la moyenne :", etudiants[positionTrouvee].nom)
+    FinSi
+
+    # Count with a post-tested loop to exercise repeat-until behavior.
+    i = 1
+    j = 0
+    Repeter
+        Si etudiants[i].admis Alors
+            j = j + 1
+        FinSi
+        i = i + 1
+    Jusqu'a i > nombreEtudiants
+    Ecrire("Verification du compteur :", j)
+
+    # Sort descending by average and display a compact ranking.
+    TrierEtudiants()
+    Pour i de 1 a nombreEtudiants faire
+        Ecrire(i, "-", majus(etudiants[i].nom), "-", etudiants[i].moyenne)
+    FinPour
+
+    Ecrire("Nom length check :", long(etudiants[1].nom))
+    Ecrire("Substring position :", position("li", etudiants[1].nom))
+    Ecrire("=== END SCHOOL RESULTS ===")
+Fin

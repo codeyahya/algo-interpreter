@@ -1,0 +1,203 @@
+Algorithme TD2Exercice1Etudiants
+
+Types
+    Etudiant = Struct
+        numero: entier
+        nom: chaine
+        prenom: chaine
+        classe: chaine
+        moyenne: reel
+    FinStruct
+
+    TableauEtudiants = tableau[1..50] de Etudiant
+
+Variables
+    T: TableauEtudiants
+    N: entier
+    FEtudiants: Fichier binaire de Etudiant
+    classeRecherchee: chaine
+    numeroRecherche, numeroMeilleur: entier
+
+Procedure Remplir()
+Variables
+    i, numeroLu: entier
+    nomLu, prenomLu, classeLue: chaine
+    moyenneLue: reel
+Debut
+    Pour i de 1 a N faire
+        Ecrire("Etudiant ", i, "- numero d'inscription :")
+        Lire(numeroLu)
+        Ecrire("Nom :")
+        Lire(nomLu)
+        Ecrire("Prenom :")
+        Lire(prenomLu)
+        Ecrire("Classe :")
+        Lire(classeLue)
+        Ecrire("Moyenne generale :")
+        Lire(moyenneLue)
+
+        T[i].numero = numeroLu
+        T[i].nom = nomLu
+        T[i].prenom = prenomLu
+        T[i].classe = classeLue
+        T[i].moyenne = moyenneLue
+    FinPour
+Fin
+
+Fonction NombreEtudiantsClasse(etudiants: TableauEtudiants, nombre: entier, classe: chaine): entier
+Variables
+    i, total: entier
+Debut
+    total = 0
+    Pour i de 1 a nombre faire
+        Si etudiants[i].classe == classe Alors
+            total = total + 1
+        FinSi
+    FinPour
+    NombreEtudiantsClasse = total
+Fin
+
+Fonction MoyenneClasse(etudiants: TableauEtudiants, nombre: entier, classe: chaine): reel
+Variables
+    i, totalEtudiants: entier
+    totalMoyennes: reel
+Debut
+    totalEtudiants = 0
+    totalMoyennes = 0.0
+    Pour i de 1 a nombre faire
+        Si etudiants[i].classe == classe Alors
+            totalEtudiants = totalEtudiants + 1
+            totalMoyennes = totalMoyennes + etudiants[i].moyenne
+        FinSi
+    FinPour
+
+    Si totalEtudiants == 0 Alors
+        MoyenneClasse = 0.0
+    Sinon
+        MoyenneClasse = totalMoyennes / totalEtudiants
+    FinSi
+Fin
+
+Fonction MeilleurEtudiant(etudiants: TableauEtudiants, nombre: entier): entier
+Variables
+    i, numeroMax: entier
+    meilleureMoyenne: reel
+Debut
+    numeroMax = etudiants[1].numero
+    meilleureMoyenne = etudiants[1].moyenne
+    Pour i de 2 a nombre faire
+        Si etudiants[i].moyenne > meilleureMoyenne Alors
+            meilleureMoyenne = etudiants[i].moyenne
+            numeroMax = etudiants[i].numero
+        FinSi
+    FinPour
+    MeilleurEtudiant = numeroMax
+Fin
+
+Procedure Sauvegarder(etudiants: TableauEtudiants, nombre: entier)
+Variables
+    i: entier
+Debut
+    Ouvrir(FEtudiants, W)
+    Pour i de 1 a nombre faire
+        Ecrire(FEtudiants, etudiants[i])
+    FinPour
+    Fermer(FEtudiants)
+Fin
+
+Procedure AfficherAdmis()
+Variables
+    courant: Etudiant
+    trouve: booleen
+Debut
+    trouve = faux
+    Ouvrir(FEtudiants, L)
+    TantQue NON EOF(FEtudiants) faire
+        Lire(FEtudiants, courant)
+        Si courant.moyenne >= 10.0 Alors
+            trouve = vrai
+            Ecrire("Numero:", courant.numero,
+                "Nom:", courant.nom,
+                "Prenom:", courant.prenom,
+                "Classe:", courant.classe,
+                "Moyenne:", courant.moyenne)
+        FinSi
+    FinTantQue
+    Fermer(FEtudiants)
+
+    Si NON trouve Alors
+        Ecrire("Aucun etudiant admis")
+    FinSi
+Fin
+
+Procedure Rechercher(numeroCible: entier)
+Variables
+    courant: Etudiant
+    trouve: booleen
+Debut
+    trouve = faux
+    Ouvrir(FEtudiants, L)
+    TantQue NON EOF(FEtudiants) faire
+        Lire(FEtudiants, courant)
+        Si courant.numero == numeroCible et NON trouve Alors
+            trouve = vrai
+            Ecrire("Nom:", courant.nom,
+                "Prenom:", courant.prenom,
+                "Classe:", courant.classe,
+                "Moyenne:", courant.moyenne)
+        FinSi
+    FinTantQue
+    Fermer(FEtudiants)
+
+    Si NON trouve Alors
+        Ecrire("Etudiant introuvable")
+    FinSi
+Fin
+
+Procedure Compter()
+Variables
+    courant: Etudiant
+    nombreSousDix: entier
+Debut
+    nombreSousDix = 0
+    Ouvrir(FEtudiants, L)
+    TantQue NON EOF(FEtudiants) faire
+        Lire(FEtudiants, courant)
+        Si courant.moyenne < 10.0 Alors
+            nombreSousDix = nombreSousDix + 1
+        FinSi
+    FinTantQue
+    Fermer(FEtudiants)
+    Ecrire("Nombre d'etudiants ayant une moyenne inferieure a 10 :", nombreSousDix)
+Fin
+
+Debut
+    N = 0
+    TantQue N < 1 ou N > 50 faire
+        Ecrire("Nombre d'etudiants (1..50) :")
+        Lire(N)
+    FinTantQue
+
+    Remplir()
+    FEtudiants = "td2_etudiants.bin"
+    Sauvegarder(T, N)
+
+    Ecrire("Classe a evaluer :")
+    Lire(classeRecherchee)
+    Si NombreEtudiantsClasse(T, N, classeRecherchee) == 0 Alors
+        Ecrire("Aucun etudiant dans cette classe")
+    Sinon
+        Ecrire("Moyenne de la classe :", MoyenneClasse(T, N, classeRecherchee))
+    FinSi
+
+    numeroMeilleur = MeilleurEtudiant(T, N)
+    Ecrire("Numero d'inscription du meilleur etudiant :", numeroMeilleur)
+
+    Ecrire("Etudiants admis (moyenne >= 10) :")
+    AfficherAdmis()
+
+    Ecrire("Numero d'inscription a rechercher :")
+    Lire(numeroRecherche)
+    Rechercher(numeroRecherche)
+    Compter()
+Fin

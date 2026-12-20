@@ -1,0 +1,51 @@
+Algorithme App1
+types
+  tab = tableau [1..10] de entier
+
+variables
+  n: entier
+  i: entier
+  t: tab
+  t1: reel
+  t2: reel
+
+procedure saisie(var n: entier)
+Debut
+  repeter 
+    ecrire("entrer n: ")
+    lire(n)
+  jusqu'a (n > 0) ET (n <= 10)
+Fin
+
+procedure remplir(var t: tab, i, n: entier)
+debut
+    pour i de 1 a n faire 
+        ecrire("Entrer #" +  convch(i))
+        lire(t[i])
+    finpour 
+fin 
+
+procedure aff(t: tab, n: entier)
+debut
+    pour i de 1 a n faire 
+        ecrire(t[i])
+    finpour
+fin 
+
+Debut
+# saisie(n)
+ecrire(n)
+# remplir(t, 0, n)
+aff(t, n)
+t1 = 6*3 / 2
+t2 = 6*(3 / 2)
+ecrire(t1)
+ecrire(t2)
+Fin
+
+# git remote set-url origin git@github.com:YourUsername/YourRepo.git
+# git config core.sshCommand "ssh -i ~/.ssh/id_secondary_repo -F /dev/null"
+# git config user.name "DevYahya7"
+# git config user.email "devyahya.pro@gmail.com"
+
+# ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5erybydRiQg7Hnt5inCaA8oggyuRK8tRv56RXpfeHU ya7ya@DESKTOPLS1

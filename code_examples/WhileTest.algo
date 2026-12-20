@@ -1,0 +1,13 @@
+Algorithme WhileTest
+
+Variables
+    i: entier
+
+Debut
+    i = 1
+
+    TantQue i <= 5 faire
+        Ecrire(i)
+        i = i + 1
+    FinTantQue
+Fin

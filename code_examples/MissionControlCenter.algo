@@ -1,0 +1,418 @@
+Algorithme MissionControlCenter
+
+# ============================================================
+# INTEGRATED MISSION CONTROL SIMULATION
+# Exercises the implemented language from declarations through
+# semantic checking, runtime execution, and file operations.
+# ============================================================
+
+Types
+    Mission = Struct
+        identifiant: chaine
+        nom: chaine
+        secteur: chaine
+        priorite: entier
+        budget: reel
+        active: booleen
+        code: caractere
+    FinStruct
+
+    Missions = tableau[-1..8] de Mission
+    Scores = tableau[1..3] de reel
+    GrilleOperations = tableau[1..3, 1..4] de entier
+
+Variables
+    missions: Missions
+    archive: Missions
+    scores: Scores
+    operations: GrilleOperations
+    missionLue: Mission
+    fichierRapport: Fichier texte
+    fichierBinaire: Fichier binaire de Mission
+    ligne: chaine
+    contenuTexte: chaine
+    nomRecherche: chaine
+    resultatTexte: chaine
+    i, j, k, indexMission: entier
+    nombreMissions, compteurActives, compteurAlertes: entier
+    seuilPriorite, positionTrouvee: entier
+    totalPriorite, totalOperations: entier
+    sommeBudgets, budgetMoyen, budgetTotal: reel
+    scoreMoyen, scoreMin, scoreMax: reel
+    autoriserAction, missionTrouvee, eligibilite: booleen
+    symboleLu, symboleConverti: caractere
+    codeLu, codeConverti: entier
+    facteur: entier
+
+Fonction Factorielle(n: entier): entier
+Debut
+    Si n <= 1 Alors
+        Factorielle = 1
+    Sinon
+        Factorielle = n * Factorielle(n - 1)
+    FinSi
+FinFonction
+
+Fonction ValeurMission(m: Mission): reel
+Debut
+    ValeurMission = m.budget * m.priorite
+FinFonction
+
+Fonction MissionEligible(m: Mission, seuil: entier, autorisation: booleen): booleen
+Debut
+    Si m.active et (m.priorite >= seuil ou autorisation) Alors
+        MissionEligible = vrai
+    Sinon
+        MissionEligible = faux
+    FinSi
+FinFonction
+
+Fonction RechercherMission(groupe: Missions, nomCible: chaine): entier
+Variables
+    indice: entier
+    trouve: entier
+Debut
+    trouve = 99
+    Pour indice de -1 a 8 faire
+        Si minus(groupe[indice].identifiant) == minus(nomCible) Alors
+            trouve = indice
+        FinSi
+    FinPour
+    RechercherMission = trouve
+FinFonction
+
+Fonction TotalDesOperations(grille: GrilleOperations): entier
+Variables
+    ligneGrille, colonneGrille: entier
+    total: entier
+Debut
+    total = 0
+    Pour ligneGrille de 1 a 3 faire
+        Pour colonneGrille de 1 a 4 faire
+            total = total + grille[ligneGrille, colonneGrille]
+        FinPour
+    FinPour
+    TotalDesOperations = total
+FinFonction
+
+Fonction MoyenneScores(valeurs: Scores): reel
+Variables
+    indice: entier
+    total: reel
+Debut
+    total = 0.0
+    Pour indice de 1 a 3 faire
+        total = total + valeurs[indice]
+    FinPour
+    MoyenneScores = total / 3
+FinFonction
+
+Procedure AfficherMission(m: Mission)
+Debut
+    Ecrire("ID :", m.identifiant)
+    Ecrire("Nom :", m.nom)
+    Ecrire("Secteur :", m.secteur)
+    Ecrire("Priorite :", m.priorite)
+    Ecrire("Budget :", m.budget)
+    Ecrire("Active :", m.active)
+    Ecrire("Code :", m.code)
+FinProcedure
+
+Procedure TrierMissions()
+Variables
+    ligneTri, colonneTri: entier
+    echange: Mission
+Debut
+    Pour ligneTri de -1 a 7 faire
+        Pour colonneTri de ligneTri + 1 a 8 faire
+            Si missions[colonneTri].priorite > missions[ligneTri].priorite Alors
+                echange = missions[ligneTri]
+                missions[ligneTri] = missions[colonneTri]
+                missions[colonneTri] = echange
+            FinSi
+        FinPour
+    FinPour
+FinProcedure
+
+Debut
+    Ecrire("========================")
+    Ecrire("MISSION CONTROL CENTER - INITIALIZATION")
+    Ecrire("========================")
+    nombreMissions = 10
+
+    # Initialize every record in the bounded mission array.
+        // Comment syntax with two slashes is accepted as well.
+    missions[-1].identifiant = "MC-01"
+    missions[-1].nom = "Coastal Survey"
+    missions[-1].secteur = "North"
+    missions[-1].priorite = 7
+    missions[-1].budget = 12500.0
+    missions[-1].active = vrai
+    missions[-1].code = 'N'
+
+    missions[0].identifiant = "MC-02"
+    missions[0].nom = "River Watch"
+    missions[0].secteur = "West"
+    missions[0].priorite = 4
+    missions[0].budget = 8300.0
+    missions[0].active = vrai
+    missions[0].code = 'W'
+
+    missions[1].identifiant = "MC-03"
+    missions[1].nom = "Forest Relay"
+    missions[1].secteur = "East"
+    missions[1].priorite = 9
+    missions[1].budget = 15750.0
+    missions[1].active = vrai
+    missions[1].code = 'E'
+
+    missions[2].identifiant = "MC-04"
+    missions[2].nom = "Desert Beacon"
+    missions[2].secteur = "South"
+    missions[2].priorite = 3
+    missions[2].budget = 6900.0
+    missions[2].active = faux
+    missions[2].code = 'S'
+
+    missions[3].identifiant = "MC-05"
+    missions[3].nom = "Mountain Link"
+    missions[3].secteur = "North"
+    missions[3].priorite = 8
+    missions[3].budget = 14200.0
+    missions[3].active = vrai
+    missions[3].code = 'M'
+
+    missions[4].identifiant = "MC-06"
+    missions[4].nom = "Harbor Signal"
+    missions[4].secteur = "West"
+    missions[4].priorite = 5
+    missions[4].budget = 9750.0
+    missions[4].active = vrai
+    missions[4].code = 'H'
+
+    missions[5].identifiant = "MC-07"
+    missions[5].nom = "Island Mapping"
+    missions[5].secteur = "East"
+    missions[5].priorite = 6
+    missions[5].budget = 11800.0
+    missions[5].active = vrai
+    missions[5].code = 'I'
+
+    missions[6].identifiant = "MC-08"
+    missions[6].nom = "Canyon Rescue"
+    missions[6].secteur = "South"
+    missions[6].priorite = 10
+    missions[6].budget = 20400.0
+    missions[6].active = vrai
+    missions[6].code = 'C'
+
+    missions[7].identifiant = "MC-09"
+    missions[7].nom = "Valley Sensors"
+    missions[7].secteur = "Central"
+    missions[7].priorite = 2
+    missions[7].budget = 5400.0
+    missions[7].active = faux
+    missions[7].code = 'V'
+
+    missions[8].identifiant = "MC-10"
+    missions[8].nom = "Arctic Station"
+    missions[8].secteur = "North"
+    missions[8].priorite = 9
+    missions[8].budget = 18900.0
+    missions[8].active = vrai
+    missions[8].code = 'A'
+
+    # Score values and a generated two-dimensional operations grid.
+    scores[1] = 82.5
+    scores[2] = 91.0
+    scores[3] = 76.5
+    Pour i de 1 a 3 faire
+        Pour j de 1 a 4 faire
+            operations[i, j] = i * 100 + j * 10
+        FinPour
+    FinPour
+
+    # Demonstrate ordinary structure copying and array independence.
+    archive[-1] = missions[-1]
+    missions[-1].nom = "Coastal Survey Updated"
+    Ecrire("Archive retained original name :", archive[-1].nom)
+    Ecrire("Live record has new name :", missions[-1].nom)
+
+    # Summaries combine a function with loops and mixed numeric types.
+    sommeBudgets = 0.0
+    compteurActives = 0
+    compteurAlertes = 0
+    totalPriorite = 0
+    Pour i de -1 a 8 faire
+        sommeBudgets = sommeBudgets + missions[i].budget
+        totalPriorite = totalPriorite + missions[i].priorite
+        Si missions[i].active Alors
+            compteurActives = compteurActives + 1
+        FinSi
+        Si MissionEligible(missions[i], 4, faux) Alors
+            Ecrire("Eligible :", missions[i].identifiant)
+        Sinon
+            compteurAlertes = compteurAlertes + 1
+            Ecrire("Review required :", missions[i].identifiant)
+        FinSi
+    FinPour
+    budgetTotal = sommeBudgets
+    budgetMoyen = budgetTotal / nombreMissions
+    Ecrire("Active missions :", compteurActives)
+    Ecrire("Review count :", compteurAlertes)
+    Ecrire("Total budget :", budgetTotal)
+    Ecrire("Average budget :", budgetMoyen)
+    Ecrire("Priority sum :", totalPriorite)
+
+    # Compute data from both dimensions of the operations grid.
+    totalOperations = TotalDesOperations(operations)
+    Ecrire("Operations grid sum :", totalOperations)
+    Ecrire("Score average :", MoyenneScores(scores))
+    Ecrire("Score rounded :", arrondi(MoyenneScores(scores)))
+
+    # Nested conditions and compound boolean expressions.
+    Si compteurActives > 5 et budgetMoyen > 10000.0 Alors
+        Ecrire("Control status : GREEN")
+    Sinon
+        Si compteurActives > 0 ou compteurAlertes > 0 Alors
+            Ecrire("Control status : AMBER")
+        Sinon
+            Ecrire("Control status : RED")
+        FinSi
+    FinSi
+
+    # Search supports expression arguments and case-insensitive names.
+    nomRecherche = "mc-03"
+    positionTrouvee = RechercherMission(missions, nomRecherche)
+    Si positionTrouvee # 99 Alors
+        Ecrire("Found at lower-bound-aware index :", positionTrouvee)
+        AfficherMission(missions[positionTrouvee])
+    Sinon
+        Ecrire("Mission not found :", nomRecherche)
+    FinSi
+
+    # Interactive choices exercise integer, string, boolean, and character input.
+    Ecrire("Enter minimum priority:")
+    Lire(seuilPriorite)
+    Ecrire("Enter mission code to search:")
+    Lire(nomRecherche)
+    Ecrire("Search input length :", long(nomRecherche))
+    Ecrire("Search input match position :", position("mc-03", minus(nomRecherche)))
+    Ecrire("Authorize inactive missions? (vrai/faux):")
+    Lire(autoriserAction)
+    Ecrire("Enter a one-character operator code:")
+    Lire(symboleLu)
+
+    codeLu = ascii(symboleLu)
+    symboleConverti = car(codeLu)
+    codeConverti = ascii(symboleConverti)
+    Ecrire("Input character code :", codeLu)
+    Ecrire("Round trip character :", symboleConverti)
+    Ecrire("Round trip numeric code :", codeConverti)
+
+    # A conditional search uses the supplied control values.
+    indexMission = RechercherMission(missions, nomRecherche)
+    Ecrire("Direct input comparison :", minus(missions[1].identifiant) == minus(nomRecherche))
+    Ecrire("Function search index :", indexMission)
+    Si indexMission # 99 Alors
+        eligibilite = MissionEligible(missions[indexMission], seuilPriorite, autoriserAction)
+        Ecrire("Requested mission :", missions[indexMission].nom)
+        Ecrire("Eligibility :", eligibilite)
+    Sinon
+        Ecrire("No matching mission for :", nomRecherche)
+    FinSi
+
+    # While and repeat-until loops have distinct termination points.
+    i = -1
+    TantQue i <= 8 faire
+        Si missions[i].budget > 15000.0 Alors
+            Ecrire("High budget mission :", missions[i].identifiant)
+        FinSi
+        i = i + 1
+    FinTantQue
+
+    i = 1
+    scoreMin = scores[1]
+    scoreMax = scores[1]
+    Repeter
+        Si scores[i] < scoreMin Alors
+            scoreMin = scores[i]
+        FinSi
+        Si scores[i] > scoreMax Alors
+            scoreMax = scores[i]
+        FinSi
+        i = i + 1
+    Jusqu'a i > 3
+    Ecrire("Score range :", scoreMin, "to", scoreMax)
+
+    # Integer and real built-ins; all results use declared-compatible types.
+    facteur = Factorielle(6)
+    Ecrire("Factorial check :", facteur)
+    Ecrire("Absolute priority :", abs(-missions[1].priorite))
+    Ecrire("Square root check :", racine(625.0))
+    Ecrire("Rounded budget :", arrondi(missions[1].budget / 1000.0))
+    Ecrire("Truncated budget :", entier(missions[1].budget / 1000.0))
+    Ecrire("Priority parity :", missions[1].priorite mod 2)
+
+    # String functions use character positions and preserve source spelling.
+    resultatTexte = majus(missions[1].nom)
+    Ecrire("Uppercase mission :", resultatTexte)
+    Ecrire("Lowercase mission :", minus(resultatTexte))
+    Ecrire("Mission name length :", long(missions[1].nom))
+    Ecrire("Mission prefix :", copy(missions[1].identifiant, 1, 2))
+    Ecrire("Name search position :", position("Station", missions[8].nom))
+
+    # Sort records as whole values, then print a ranked list.
+    TrierMissions()
+    Pour i de -1 a 8 faire
+        Ecrire("Priority rank :", i, missions[i].priorite, missions[i].identifiant)
+    FinPour
+
+    # Text output is opened, appended, read, and checked for EOF.
+    fichierRapport = "mission_control_report.txt"
+    Ouvrir(fichierRapport, W)
+    Ecrire(fichierRapport, "MISSION CONTROL CENTER REPORT")
+    Ecrire(fichierRapport, "Total operations: ")
+    Fermer(fichierRapport)
+    Ouvrir(fichierRapport, A)
+    Ecrire(fichierRapport, "APPENDED SECTION")
+    Fermer(fichierRapport)
+    Ouvrir(fichierRapport, L)
+    lire_ligne(fichierRapport, ligne)
+    Ecrire("Text report contents :", ligne)
+    Fermer(fichierRapport)
+    Ouvrir(fichierRapport, L)
+    lire(fichierRapport, contenuTexte)
+    Ecrire("Complete text report :", contenuTexte)
+    Si EOF(fichierRapport) Alors
+        Ecrire("Text report reached EOF")
+    FinSi
+    Fermer(fichierRapport)
+
+    # Binary records test serialization, deserialization, and EOF handling.
+    fichierBinaire = "mission_control_records.bin"
+    Ouvrir(fichierBinaire, W)
+    Pour i de -1 a 8 faire
+        Ecrire(fichierBinaire, missions[i])
+    FinPour
+    Fermer(fichierBinaire)
+
+    Ouvrir(fichierBinaire, L)
+    k = 0
+    TantQue NON EOF(fichierBinaire) faire
+        lire(fichierBinaire, missionLue)
+        k = k + 1
+        Ecrire("Binary record :", k, missionLue.identifiant, missionLue.code)
+    FinTantQue
+    Fermer(fichierBinaire)
+
+    # Final sanity checks do not mutate the archive copy.
+    missionTrouvee = archive[-1].active
+    Si missionTrouvee Alors
+        Ecrire("Archived mission remains active.")
+    FinSi
+    Ecrire("Absolute real budget :", abs(-budgetMoyen))
+    Ecrire("Character literal code :", ascii('Q'))
+    Ecrire("Converted character :", car(90))
+    Ecrire("=== MISSION CONTROL COMPLETE ===")
+Fin

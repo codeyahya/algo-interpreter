@@ -1,0 +1,44 @@
+Algorithme TestChaines
+
+Variables
+    chn, ch1, ch2, ch3: chaine
+    c: caractere
+    n: entier
+
+Debut
+    Ecrire("ASCII :", Asc("A"), asc("a"))
+    Ecrire("Car :", Car(65), Car(97))
+    Ecrire("Succ/Pred :", Succ("a"), Pred("b"))
+    Ecrire("Majus :", Majus("a"))
+
+    chn = "Cours AlgoLM"
+    Ecrire("Long/Copy :", Long(chn), copy(chn, 7, 6))
+    Ecrire("Position :", Position("go", chn), Position("xyz", chn))
+
+    chn = "Cours AlgoLM"
+    Efface(chn, 6, 7)
+    Ecrire("Efface :", chn)
+
+    ch1 = "L"
+    ch2 = "AA"
+    Insert(ch1, ch2, 2)
+    Ecrire("Insert :", ch2)
+
+    n = 2026
+    Convch(n, chn)
+    Ecrire("Convch procedure :", chn)
+    Ecrire("Convch function :", convch(2026))
+
+    ch1 = " Algo"
+    ch2 = "1LM"
+    ch3 = ch1 + " " + ch2
+    Ecrire("Concatenation :", ch3)
+    Si ch1 < ch2 Alors
+        Ecrire("Comparison : ch1 is less than ch2")
+    FinSi
+    Si ch1 # ch2 Alors
+        Ecrire("Comparison : ch1 is different from ch2")
+    FinSi
+    c = ch3[4]
+    Ecrire("Character at 4 :", c)
+Fin

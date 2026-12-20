@@ -1,0 +1,27 @@
+Algorithme ArrayStructTest
+
+Types
+    Etudiant = Struct
+        nom: chaine
+        age: entier
+        moyenne: reel
+        admis: booleen
+    FinStruct
+    TableauEtudiants = tableau[1..3] de Etudiant
+
+Variables
+    etudiants: TableauEtudiants
+
+Debut
+    etudiants[1].nom = "Ahmed"
+    etudiants[1].age = 19
+    etudiants[1].moyenne = 15.5
+    etudiants[1].admis = vrai
+
+    etudiants[2].nom = "Salma"
+    etudiants[2].age = 20
+    etudiants[3] = etudiants[1]
+
+    etudiants[1].age = 21
+    Ecrire(etudiants[3].nom, etudiants[3].age, etudiants[2].nom)
+Fin

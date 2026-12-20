@@ -1,0 +1,11 @@
+Algorithme FactorialTest
+
+
+Fonction Factorielle(n: entier): entier
+Debut
+    Factorielle = 1
+Fin
+
+Debut
+    Ecrire(Factorielle(5))
+Fin

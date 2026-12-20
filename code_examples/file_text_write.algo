@@ -1,0 +1,13 @@
+Algorithme EcrireTexte
+
+Variables
+    f: Fichier texte
+    contenu: chaine
+
+Debut
+    f = "m7_text.txt"
+    contenu = "APpended content!"
+    Ouvrir(f, A)
+    ecrire(f, contenu)
+    Fermer(f)
+Fin

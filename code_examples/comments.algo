@@ -1,0 +1,354 @@
+# ============================================================
+# COMPREHENSIVE ALGORITHMIQUE INTERPRETER TEST
+# ============================================================
+
+Algorithme GestionBibliotheque
+
+Types
+    Livre = Struct
+        titre: chaine
+        auteur: chaine
+        annee: entier
+        prix: reel
+        disponible: booleen
+    FinStruct
+
+    Emprunt = Struct
+        nomLecteur: chaine
+        numeroLivre: entier
+        duree: entier
+        penalite: reel
+    FinStruct
+
+    TableauPrix = Tableau[1..10] de reel
+
+Variables
+    livres: Tableau[1..10] de Livre
+    emprunts: Tableau[1..10] de Emprunt
+    prixLivres: TableauPrix
+    livreTemp: Livre
+    fichierTexte: Fichier texte
+    fichierBinaire: Fichier binaire de Livre
+    ligne: chaine
+    recherche: chaine
+    i, j, k: entier
+    nombreLivres: entier
+    nombreEmprunts: entier
+    totalPrix: reel
+    moyennePrix: reel
+    prixMax: reel
+    prixMin: reel
+    trouve: booleen
+    compteur: entier
+    choix: entier
+
+Fonction Factorielle(n: entier): entier
+Debut
+    Si n <= 1 Alors
+        Factorielle = 1
+    Sinon
+        Factorielle = n * Factorielle(n - 1)
+    FinSi
+FinFonction
+
+Fonction CalculerPenalite(jours: entier): reel
+Debut
+    Si jours <= 7 Alors
+        CalculerPenalite = 0.0
+    Sinon
+        CalculerPenalite = (jours - 7) * 0.5
+    FinSi
+FinFonction
+
+Fonction RechercherLivre(titreRecherche: chaine): entier
+Variables
+    position: entier
+    indice: entier
+Debut
+    position = 0
+    indice = 1
+
+    TantQue indice <= nombreLivres faire
+        Si minus(livres[indice].titre) == minus(titreRecherche) Alors
+            position = indice
+        FinSi
+        indice = indice + 1
+    FinTantQue
+
+    RechercherLivre = position
+FinFonction
+
+Procedure AfficherLivre(l: Livre)
+Debut
+    Ecrire("Titre : ", l.titre)
+    Ecrire("Auteur : ", l.auteur)
+    Ecrire("Annee : ", l.annee)
+    Ecrire("Prix : ", l.prix)
+    Ecrire("Disponible : ", l.disponible)
+FinProcedure
+
+Procedure TrierLivres()
+Variables
+    a, b: entier
+    temporaire: Livre
+Debut
+    Pour a de 1 a nombreLivres - 1 faire
+        Pour b de 1 a nombreLivres - a faire
+            Si livres[b].prix < livres[b + 1].prix Alors
+                temporaire = livres[b]
+                livres[b] = livres[b + 1]
+                livres[b + 1] = temporaire
+            FinSi
+        FinPour
+    FinPour
+FinProcedure
+
+Debut
+
+    Ecrire("=== GESTION DE BIBLIOTHEQUE ===")
+
+    # INITIALISATION
+
+    nombreLivres = 5
+    nombreEmprunts = 3
+
+    livres[1].titre = "Le Petit Prince"
+    livres[1].auteur = "Antoine de Saint-Exupery"
+    livres[1].annee = 1943
+    livres[1].prix = 18.5
+    livres[1].disponible = vrai
+
+    livres[2].titre = "1984"
+    livres[2].auteur = "George Orwell"
+    livres[2].annee = 1949
+    livres[2].prix = 22.0
+    livres[2].disponible = faux
+
+    livres[3].titre = "L Etranger"
+    livres[3].auteur = "Albert Camus"
+    livres[3].annee = 1942
+    livres[3].prix = 15.75
+    livres[3].disponible = vrai
+
+    livres[4].titre = "Les Miserables"
+    livres[4].auteur = "Victor Hugo"
+    livres[4].annee = 1862
+    livres[4].prix = 35.0
+    livres[4].disponible = vrai
+
+    livres[5].titre = "Dune"
+    livres[5].auteur = "Frank Herbert"
+    livres[5].annee = 1965
+    livres[5].prix = 29.9
+    livres[5].disponible = faux
+
+    # EXPRESSIONS ET FONCTIONS INTEGREES
+
+    totalPrix = 10 + 20 * 3 - 5 / 2
+
+    Ecrire("Resultat : ", totalPrix)
+    Ecrire("Valeur absolue : ", abs(-125))
+    Ecrire("Racine carree : ", racine(625))
+    Ecrire("Arrondi : ", arrondi(18.76))
+    Ecrire("Partie entiere : ", entier(19.85))
+
+    Ecrire("Longueur : ", long("Bibliotheque"))
+    Ecrire("Extraction : ", copy("Programmation", 4, 7))
+    Ecrire("Position : ", position("gram", "Programmation"))
+    Ecrire("Majuscules : ", majus("ordinateur"))
+    Ecrire("Minuscules : ", minus("ALGORITHMIQUE"))
+    Ecrire("ASCII : ", ascii('A'))
+    Ecrire("Caractere : ", car(90))
+
+    # CONDITIONS
+
+    Si nombreLivres > 0 ET nombreEmprunts > 0 Alors
+        Ecrire("La bibliotheque contient des donnees.")
+    Sinon
+        Ecrire("La bibliotheque est vide.")
+    FinSi
+
+    Si NON (nombreLivres == 0) OU nombreEmprunts > 10 Alors
+        Ecrire("Condition logique validee.")
+    FinSi
+
+    # TABLEAUX
+
+    Pour i de 1 a nombreLivres faire
+        prixLivres[i] = livres[i].prix
+    FinPour
+
+    Pour i de 1 a nombreLivres faire
+        Ecrire("Prix ", i, " : ", prixLivres[i])
+    FinPour
+
+    # RECHERCHE
+
+    recherche = "1984"
+    choix = RechercherLivre(recherche)
+
+    Si choix # 0 Alors
+        AfficherLivre(livres[choix])
+    Sinon
+        Ecrire("Livre introuvable.")
+    FinSi
+
+    # RECURSIVITE
+
+    Ecrire("Factorielle de 6 : ", Factorielle(6))
+    Ecrire("Factorielle de 8 : ", Factorielle(8))
+
+    # EMPRUNTS ET PENALITES
+
+    emprunts[1].nomLecteur = "Ahmed"
+    emprunts[1].numeroLivre = 2
+    emprunts[1].duree = 12
+
+    emprunts[2].nomLecteur = "Sami"
+    emprunts[2].numeroLivre = 5
+    emprunts[2].duree = 5
+
+    emprunts[3].nomLecteur = "Mariem"
+    emprunts[3].numeroLivre = 1
+    emprunts[3].duree = 10
+
+    Pour i de 1 a nombreEmprunts faire
+        emprunts[i].penalite = CalculerPenalite(emprunts[i].duree)
+        Ecrire(emprunts[i].nomLecteur, " : ", emprunts[i].penalite)
+    FinPour
+
+    # STATISTIQUES
+
+    prixMax = livres[1].prix
+    prixMin = livres[1].prix
+    totalPrix = 0.0
+
+    Pour i de 1 a nombreLivres faire
+        totalPrix = totalPrix + livres[i].prix
+
+        Si livres[i].prix > prixMax Alors
+            prixMax = livres[i].prix
+        FinSi
+
+        Si livres[i].prix < prixMin Alors
+            prixMin = livres[i].prix
+        FinSi
+    FinPour
+
+    moyennePrix = totalPrix / nombreLivres
+
+    Ecrire("Prix maximum : ", prixMax)
+    Ecrire("Prix minimum : ", prixMin)
+    Ecrire("Prix moyen : ", moyennePrix)
+
+    # TRI AVEC BOUCLES IMBRIQUEES
+
+    TrierLivres()
+
+    Pour i de 1 a nombreLivres faire
+        Ecrire(livres[i].titre, " : ", livres[i].prix)
+    FinPour
+
+    # TANTQUE
+
+    compteur = 1
+
+    TantQue compteur <= 5 faire
+        Ecrire("Iteration : ", compteur)
+        compteur = compteur + 1
+    FinTantQue
+
+    # REPETER JUSQU'A
+
+    compteur = 5
+
+    Repeter
+        Ecrire("Compte a rebours : ", compteur)
+        compteur = compteur - 1
+    Jusqu'a compteur == 0
+
+    # BOUCLES IMBRIQUEES
+
+    Pour i de 1 a 3 faire
+        Pour j de 1 a 3 faire
+            Ecrire("i = ", i, " ; j = ", j)
+        FinPour
+    FinPour
+
+    # SAISIE UTILISATEUR
+
+    Ecrire("Entrez un nombre :")
+    Lire(choix)
+
+    Si choix > 0 Alors
+        Ecrire("Nombre positif.")
+    Sinon
+        Si choix < 0 Alors
+            Ecrire("Nombre negatif.")
+        Sinon
+            Ecrire("Nombre nul.")
+        FinSi
+    FinSi
+
+    # FICHIER TEXTE
+
+    fichierTexte = "comments_report.txt"
+    Ouvrir(fichierTexte, W)
+    ecrire(fichierTexte, "RAPPORT DE BIBLIOTHEQUE")
+    ecrire(fichierTexte, "Nombre de livres : 5")
+    ecrire(fichierTexte, "Rapport genere par l'interpreteur.")
+    Fermer(fichierTexte)
+
+    Ouvrir(fichierTexte, L)
+    lire(fichierTexte, ligne)
+    Ecrire("Contenu du fichier : ", ligne)
+    Fermer(fichierTexte)
+
+    Ouvrir(fichierTexte, A)
+    ecrire(fichierTexte, "Fin du rapport.")
+    Fermer(fichierTexte)
+
+    # LECTURE LIGNE PAR LIGNE ET EOF
+
+    Ouvrir(fichierTexte, L)
+
+    TantQue NON EOF(fichierTexte) faire
+        lire_ligne(fichierTexte, ligne)
+        Ecrire("Ligne : ", ligne)
+    FinTantQue
+
+    Fermer(fichierTexte)
+
+    # FICHIER BINAIRE
+
+    fichierBinaire = "comments_books.bin"
+    Ouvrir(fichierBinaire, W)
+
+    Pour i de 1 a nombreLivres faire
+        ecrire(fichierBinaire, livres[i])
+    FinPour
+
+    Fermer(fichierBinaire)
+
+    Ouvrir(fichierBinaire, L)
+
+    TantQue NON EOF(fichierBinaire) faire
+        lire(fichierBinaire, livreTemp)
+        AfficherLivre(livreTemp)
+    FinTantQue
+
+    Fermer(fichierBinaire)
+
+    # TESTS FINAUX
+
+    trouve = livres[1].disponible
+
+    Si trouve Alors
+        Ecrire("Le premier livre est disponible.")
+    FinSi
+
+    Ecrire("Position inexistante : ", position("xyz", "Bibliotheque"))
+
+    Ecrire("=== FIN DU PROGRAMME ===")
+
+Fin

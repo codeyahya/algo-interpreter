@@ -1,0 +1,16 @@
+Algorithme BuiltinsCombined
+
+Variables
+    i: entier
+
+Fonction Twice(n: entier): entier
+Debut
+    Twice = n * 2
+Fin
+
+Debut
+    Ecrire(majus(copy("bonjour", 1, 3))) // BON
+    Pour i de 1 a 3 faire
+        Ecrire(Twice(abs(-i)))
+    FinPour
+Fin

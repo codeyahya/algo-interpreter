@@ -1,0 +1,23 @@
+Algorithme ArrayTest
+
+Types
+    TableauEntiers = tableau[1..10] de entier
+    TableauReels = tableau[0..5] de reel
+
+Variables
+    nombres: TableauEntiers
+    valeurs: TableauReels
+    i: entier
+
+Debut
+    nombres[1] = 10
+    nombres[2] = 20
+    nombres[3] = nombres[1] + nombres[2]
+    valeurs[0] = 15.5
+
+    pour i de 1 a 3 faire
+        Ecrire(nombres[i])
+    finpour
+
+    Ecrire(valeurs[0])
+Fin

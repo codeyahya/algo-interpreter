@@ -1,0 +1,9 @@
+Algorithme SemanticMultipleErrors
+Variables
+    age: entier
+    nom: chaine
+Debut
+    age = "David"
+    nom = 42
+    inconnu = 10
+Fin

@@ -1,0 +1,93 @@
+Algorithme TD1Exercice1Articles
+
+Types
+    Article = Struct
+        code: chaine
+        prixUnitaire: reel
+        quantiteVendue: entier
+        quantiteStock: entier
+    FinStruct
+
+    TableauArticles = tableau[1..50] de Article
+
+Variables
+    articles: TableauArticles
+    nombreArticles: entier
+
+Procedure RemplirArt()
+Variables
+    codeLu: chaine
+    prixLu: reel
+    quantiteVendueLue, quantiteStockLue: entier
+Debut
+    nombreArticles = 0
+    Ecrire("Code article (quitter pour terminer) :")
+    Lire(codeLu)
+
+    TantQue minus(codeLu) # "quitter" et nombreArticles < 50 faire
+        nombreArticles = nombreArticles + 1
+        articles[nombreArticles].code = codeLu
+
+        Ecrire("Prix unitaire :")
+        Lire(prixLu)
+        articles[nombreArticles].prixUnitaire = prixLu
+
+        Ecrire("Quantite vendue :")
+        Lire(quantiteVendueLue)
+        articles[nombreArticles].quantiteVendue = quantiteVendueLue
+
+        Ecrire("Quantite disponible en stock :")
+        Lire(quantiteStockLue)
+        articles[nombreArticles].quantiteStock = quantiteStockLue
+
+        Si nombreArticles < 50 Alors
+            Ecrire("Code article (quitter pour terminer) :")
+            Lire(codeLu)
+        Sinon
+            Ecrire("Capacite maximale de 50 articles atteinte.")
+        FinSi
+    FinTantQue
+Fin
+
+Procedure Afficher()
+Variables
+    i: entier
+Debut
+    Ecrire("Articles ayant des ventes :")
+    Pour i de 1 a nombreArticles faire
+        Si articles[i].quantiteVendue > 0 Alors
+            Ecrire("Code:", articles[i].code,
+                "Prix unitaire:", articles[i].prixUnitaire,
+                "Quantite vendue:", articles[i].quantiteVendue,
+                "Stock disponible:", articles[i].quantiteStock)
+        FinSi
+    FinPour
+Fin
+
+Procedure Calcul()
+Variables
+    i, nombreEnSurvente: entier
+    pourcentage: reel
+Debut
+    nombreEnSurvente = 0
+    Pour i de 1 a nombreArticles faire
+        Si articles[i].quantiteVendue > articles[i].quantiteStock Alors
+            nombreEnSurvente = nombreEnSurvente + 1
+        FinSi
+    FinPour
+
+    Si nombreArticles == 0 Alors
+        pourcentage = 0.0
+    Sinon
+        pourcentage = nombreEnSurvente * 100.0 / nombreArticles
+    FinSi
+
+    Ecrire("Articles vendus au-dela du stock :", nombreEnSurvente)
+    Ecrire("Pourcentage des articles vendus au-dela du stock :", pourcentage, "%")
+Fin
+
+Debut
+    RemplirArt()
+    Afficher()
+    Calcul()
+Fin

@@ -1,0 +1,13 @@
+Algorithme RepeatTest
+
+Variables
+    i: entier
+
+Debut
+    i = 0
+
+    Repeter
+        i = i + 1
+        Ecrire(i)
+    Jusqu'a i == 5
+Fin

@@ -16,6 +16,8 @@ use lsp_types::{
 };
 use std::collections::HashMap;
 
+mod intelligence;
+
 #[derive(Debug, Clone)]
 struct Document {
     text: String,
@@ -43,7 +45,14 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
                     continue;
                 }
                 let capabilities = serde_json::json!({
-                        "capabilities": {"textDocumentSync": {"openClose": true, "change": 1}},
+                        "capabilities": {
+                            "textDocumentSync": {"openClose": true, "change": 1},
+                            "completionProvider": {"resolveProvider": false, "triggerCharacters": ["."]},
+                            "hoverProvider": true,
+                            "definitionProvider": true,
+                            "referencesProvider": true,
+                            "signatureHelpProvider": {"triggerCharacters": ["(", ","]}
+                        },
                         "serverInfo": {"name": "algo-lsp", "version": env!("CARGO_PKG_VERSION")}
                 });
                 connection.initialize_finish(request.id, capabilities)?;
@@ -54,6 +63,41 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
                 connection
                     .sender
                     .send(Response::new_ok(request.id, serde_json::Value::Null).into())?;
+            }
+            Message::Request(request) if request.method == "textDocument/completion" => {
+                let params = request.params;
+                let response = intelligence_response(&documents, &params, "completion");
+                connection
+                    .sender
+                    .send(Response::new_ok(request.id, response).into())?;
+            }
+            Message::Request(request) if request.method == "textDocument/hover" => {
+                let params = request.params;
+                let response = intelligence_response(&documents, &params, "hover");
+                connection
+                    .sender
+                    .send(Response::new_ok(request.id, response).into())?;
+            }
+            Message::Request(request) if request.method == "textDocument/definition" => {
+                let params = request.params;
+                let response = intelligence_response(&documents, &params, "definition");
+                connection
+                    .sender
+                    .send(Response::new_ok(request.id, response).into())?;
+            }
+            Message::Request(request) if request.method == "textDocument/references" => {
+                let params = request.params;
+                let response = intelligence_response(&documents, &params, "references");
+                connection
+                    .sender
+                    .send(Response::new_ok(request.id, response).into())?;
+            }
+            Message::Request(request) if request.method == "textDocument/signatureHelp" => {
+                let params = request.params;
+                let response = intelligence_response(&documents, &params, "signatureHelp");
+                connection
+                    .sender
+                    .send(Response::new_ok(request.id, response).into())?;
             }
             Message::Request(request) => {
                 connection.sender.send(
@@ -116,6 +160,54 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
     } else {
         ExitStatus::Early
     })
+}
+
+fn intelligence_response(
+    documents: &HashMap<Url, Document>,
+    params: &serde_json::Value,
+    method: &str,
+) -> serde_json::Value {
+    let Some(uri_text) = params
+        .pointer("/textDocument/uri")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return serde_json::Value::Null;
+    };
+    let Ok(uri) = Url::parse(uri_text) else {
+        return serde_json::Value::Null;
+    };
+    let Some(document) = documents.get(&uri) else {
+        return serde_json::Value::Null;
+    };
+    let Some(position) = params
+        .get("position")
+        .and_then(|value| serde_json::from_value::<Position>(value.clone()).ok())
+    else {
+        return serde_json::Value::Null;
+    };
+    let index = intelligence::Index::new(&document.text);
+    match method {
+        "completion" => index.completion(position),
+        "hover" => index.hover(position).unwrap_or(serde_json::Value::Null),
+        "definition" => index
+            .definition(position, uri.as_str())
+            .unwrap_or(serde_json::Value::Null),
+        "references" => serde_json::to_value(
+            index.references(
+                position,
+                uri.as_str(),
+                params
+                    .pointer("/context/includeDeclaration")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false),
+            ),
+        )
+        .unwrap_or(serde_json::Value::Null),
+        "signatureHelp" => index
+            .signature_help(position)
+            .unwrap_or(serde_json::Value::Null),
+        _ => serde_json::Value::Null,
+    }
 }
 
 fn analyze(text: &str) -> Vec<AlgoDiagnostic> {
@@ -434,6 +526,319 @@ mod tests {
                 .unwrap(),
             Message::Response(_)
         ));
+        client
+            .sender
+            .send(notification("exit", serde_json::Value::Null))
+            .unwrap();
+        assert_eq!(worker.join().unwrap(), ExitStatus::Clean);
+    }
+
+    #[test]
+    fn language_intelligence_is_available_over_json_rpc() {
+        let (server, client) = Connection::memory();
+        let worker = thread::spawn(move || run(server).unwrap());
+        client
+            .sender
+            .send(
+                Request::new(
+                    1.into(),
+                    "initialize".into(),
+                    serde_json::json!({"capabilities": {}}),
+                )
+                .into(),
+            )
+            .unwrap();
+        let Message::Response(initialized) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected initialize response");
+        };
+        let capabilities = initialized.result.unwrap()["capabilities"].clone();
+        for capability in [
+            "completionProvider",
+            "hoverProvider",
+            "definitionProvider",
+            "referencesProvider",
+            "signatureHelpProvider",
+        ] {
+            assert!(
+                capabilities.get(capability).is_some(),
+                "missing capability {capability}"
+            );
+        }
+        client
+            .sender
+            .send(notification("initialized", serde_json::json!({})))
+            .unwrap();
+        let uri = Url::parse("file:///tmp/intelligence.algo").unwrap();
+        let source = "Algorithme Demo\nConstantes\nLimite = 10\nVariables\nAge, age: entier\nProcedure Affiche(item: chaine, n: entier)\nVariables\nlocal: reel\nAge: reel\nDebut\nEcrire(item); Ecrire(Age)\nFin\nFonction Calculer(a: entier, b: reel): reel\nDebut\nCalculer = b\nFin\nDebut\nEcrire(\"😀\"); Age = 1\nEcrire(Calculer(Age, 2.0))\nAffiche(\"x\", 1)\nEcrire(long(\"x\"))\nFin";
+        client.sender.send(notification("textDocument/didOpen", serde_json::json!({"textDocument":{"uri":uri,"languageId":"algo","version":1,"text":source}}))).unwrap();
+        assert!(matches!(
+            client
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap(),
+            Message::Notification(_)
+        ));
+
+        let query = |id: i32, method: &str, line: u32, character: u32, extra: serde_json::Value| {
+            let mut params = serde_json::json!({"textDocument":{"uri":uri},"position":{"line":line,"character":character}});
+            if let (Some(target), Some(values)) = (params.as_object_mut(), extra.as_object()) {
+                target.extend(values.clone());
+            }
+            client
+                .sender
+                .send(Request::new(id.into(), method.into(), params).into())
+                .unwrap();
+            let Message::Response(response) = client
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+            else {
+                panic!("expected {method} response");
+            };
+            response.result.unwrap()
+        };
+
+        let completion = query(2, "textDocument/completion", 17, 0, serde_json::json!({}));
+        let labels = completion["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["label"].as_str())
+            .collect::<Vec<_>>();
+        for label in [
+            "Si", "entier", "long", "Age", "age", "Limite", "Affiche", "Calculer",
+        ] {
+            assert!(
+                labels.contains(&label),
+                "completion missing {label}: {labels:?}"
+            );
+        }
+        assert!(
+            !labels.contains(&"item"),
+            "procedure parameter leaked into main scope"
+        );
+        let type_completion = query(16, "textDocument/completion", 4, 12, serde_json::json!({}));
+        let type_labels = type_completion["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["label"].as_str())
+            .collect::<Vec<_>>();
+        assert!(type_labels.contains(&"reel"));
+        assert!(!type_labels.contains(&"Calculer"));
+        let local_completion = query(10, "textDocument/completion", 10, 0, serde_json::json!({}));
+        let local_labels = local_completion["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["label"].as_str())
+            .collect::<Vec<_>>();
+        for label in ["item", "n", "local", "Age"] {
+            assert!(
+                local_labels.contains(&label),
+                "local completion missing {label}: {local_labels:?}"
+            );
+        }
+        let local_age_hover = query(18, "textDocument/hover", 10, 23, serde_json::json!({}));
+        assert!(
+            local_age_hover["contents"]["value"]
+                .as_str()
+                .unwrap()
+                .contains("Age: reel")
+        );
+
+        let constant_hover = query(11, "textDocument/hover", 2, 1, serde_json::json!({}));
+        assert!(
+            constant_hover["contents"]["value"]
+                .as_str()
+                .unwrap()
+                .contains("Limite: constant")
+        );
+        let parameter_definition =
+            query(12, "textDocument/definition", 10, 8, serde_json::json!({}));
+        assert_eq!(parameter_definition["range"]["start"]["line"], 5);
+        let parameter_refs = query(
+            13,
+            "textDocument/references",
+            5,
+            18,
+            serde_json::json!({"context":{"includeDeclaration":true}}),
+        );
+        assert_eq!(parameter_refs.as_array().unwrap().len(), 2);
+
+        let age_byte = source.find("Age = 1").unwrap();
+        let age_position = LineIndex::new(source).byte_to_position(age_byte);
+        let hover = query(
+            3,
+            "textDocument/hover",
+            age_position.line as u32,
+            age_position.character as u32,
+            serde_json::json!({}),
+        );
+        assert!(
+            hover["contents"]["value"]
+                .as_str()
+                .unwrap_or_else(|| panic!("invalid hover: {hover}"))
+                .contains("Age: entier")
+        );
+        assert_eq!(hover["range"]["start"]["character"], age_position.character);
+        let unknown_hover = query(4, "textDocument/hover", 17, 99, serde_json::json!({}));
+        assert!(unknown_hover.is_null());
+
+        let definition = query(5, "textDocument/definition", 18, 17, serde_json::json!({}));
+        assert_eq!(definition["uri"], uri.as_str());
+        assert_eq!(definition["range"]["start"]["line"], 4);
+        let function_definition =
+            query(19, "textDocument/definition", 18, 8, serde_json::json!({}));
+        assert_eq!(function_definition["range"]["start"]["line"], 12);
+        let procedure_definition =
+            query(20, "textDocument/definition", 19, 1, serde_json::json!({}));
+        assert_eq!(procedure_definition["range"]["start"]["line"], 5);
+        let references = query(
+            6,
+            "textDocument/references",
+            4,
+            1,
+            serde_json::json!({"context":{"includeDeclaration":true}}),
+        );
+        assert_eq!(references.as_array().unwrap().len(), 3);
+
+        let signature = query(
+            7,
+            "textDocument/signatureHelp",
+            18,
+            21,
+            serde_json::json!({}),
+        );
+        assert!(
+            signature["signatures"][0]["label"]
+                .as_str()
+                .unwrap()
+                .starts_with("Fonction Calculer(a: entier, b: reel): reel")
+        );
+        assert_eq!(signature["activeParameter"], 1);
+        let builtin_signature = query(
+            8,
+            "textDocument/signatureHelp",
+            20,
+            12,
+            serde_json::json!({}),
+        );
+        assert!(
+            builtin_signature["signatures"][0]["label"]
+                .as_str()
+                .unwrap()
+                .starts_with("long(s: chaine)")
+        );
+        let procedure_signature = query(
+            14,
+            "textDocument/signatureHelp",
+            19,
+            13,
+            serde_json::json!({}),
+        );
+        assert!(
+            procedure_signature["signatures"][0]["label"]
+                .as_str()
+                .unwrap()
+                .starts_with("Procedure Affiche(item: chaine, n: entier)")
+        );
+        assert_eq!(procedure_signature["activeParameter"], 1);
+
+        let incomplete_uri = Url::parse("file:///tmp/incomplete.algo").unwrap();
+        let incomplete_source = "Algorithme Incomplete\nFonction Calc(a: entier, b: entier): entier\nDebut\nCalc = a + b\nFin\nDebut\nEcrire(Calc(";
+        client.sender.send(notification("textDocument/didOpen", serde_json::json!({"textDocument":{"uri":incomplete_uri,"languageId":"algo","version":1,"text":incomplete_source}}))).unwrap();
+        assert!(matches!(
+            client
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap(),
+            Message::Notification(_)
+        ));
+        let incomplete_params = serde_json::json!({"textDocument":{"uri":incomplete_uri},"position":{"line":6,"character":12}});
+        client
+            .sender
+            .send(
+                Request::new(
+                    15.into(),
+                    "textDocument/signatureHelp".into(),
+                    incomplete_params,
+                )
+                .into(),
+            )
+            .unwrap();
+        let Message::Response(incomplete_response) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected incomplete signature help");
+        };
+        assert!(
+            incomplete_response.result.unwrap()["signatures"][0]["label"]
+                .as_str()
+                .unwrap()
+                .starts_with("Fonction Calc(a: entier, b: entier): entier")
+        );
+        client.sender.send(Request::new(17.into(), "textDocument/completion".into(), serde_json::json!({"textDocument":{"uri":incomplete_uri},"position":{"line":6,"character":12}})).into()).unwrap();
+        let Message::Response(incomplete_completion) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected completion in incomplete source");
+        };
+        assert!(
+            incomplete_completion.result.unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["label"] == "Calc")
+        );
+
+        let type_uri = Url::parse("file:///tmp/type-reference.algo").unwrap();
+        let type_source = "Algorithme TypeDemo\nTypes\nPersonne = Struct\nnom: chaine\nFinStruct\nVariables\np: Personne\nDebut\nEcrire(p.nom)\nFin";
+        client.sender.send(notification("textDocument/didOpen", serde_json::json!({"textDocument":{"uri":type_uri,"languageId":"algo","version":1,"text":type_source}}))).unwrap();
+        assert!(matches!(
+            client
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap(),
+            Message::Notification(_)
+        ));
+        let type_position = LineIndex::new(type_source)
+            .byte_to_position(type_source.find("Personne\nDebut").unwrap());
+        client.sender.send(Request::new(21.into(), "textDocument/definition".into(), serde_json::json!({"textDocument":{"uri":type_uri},"position":{"line":type_position.line,"character":type_position.character}})).into()).unwrap();
+        let Message::Response(type_definition) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected type definition");
+        };
+        assert_eq!(type_definition.result.unwrap()["range"]["start"]["line"], 2);
+        client.sender.send(Request::new(22.into(), "textDocument/references".into(), serde_json::json!({"textDocument":{"uri":type_uri},"position":{"line":2,"character":1},"context":{"includeDeclaration":true}})).into()).unwrap();
+        let Message::Response(type_references) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected type references");
+        };
+        assert_eq!(type_references.result.unwrap().as_array().unwrap().len(), 2);
+
+        client
+            .sender
+            .send(Request::new(9.into(), "shutdown".into(), serde_json::Value::Null).into())
+            .unwrap();
+        let _ = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
         client
             .sender
             .send(notification("exit", serde_json::Value::Null))

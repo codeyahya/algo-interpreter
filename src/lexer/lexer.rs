@@ -1,6 +1,63 @@
 use super::{Span, Token, TokenKind};
 use crate::diagnostics::Diagnostic;
 
+/// Case-insensitive keywords recognized by the lexer.
+pub const KEYWORDS: &[&str] = &[
+    "ALGORITHME",
+    "TYPES",
+    "VARIABLES",
+    "DEBUT",
+    "FIN",
+    "SI",
+    "ALORS",
+    "SINON",
+    "FINSI",
+    "POUR",
+    "FAIRE",
+    "TABLEAU",
+    "FINPOUR",
+    "TANTQUE",
+    "FINTANTQUE",
+    "REPETER",
+    "JUSQUA",
+    "JUSQU'A",
+    "ECRIRE",
+    "LIRE",
+    "VRAI",
+    "FAUX",
+    "DIV",
+    "MOD",
+    "ET",
+    "OU",
+    "NON",
+    "ENTIER",
+    "REEL",
+    "CHAINE",
+    "BOOLEEN",
+    "CARACTERE",
+    "FICHIER",
+    "BINAIRE",
+    "STRUCT",
+    "FINSTRUCT",
+    "OUVRIR",
+    "FERMER",
+    "EOF",
+    "LIRE_LIGNE",
+    "PROCEDURE",
+    "FONCTION",
+    "FINPROCEDURE",
+    "FINFONCTION",
+    "VAR",
+    "CONSTANTES",
+    "SELON",
+    "FINSELON",
+    "IMPORTER",
+    "ESSAYER",
+    "ATTRAPER",
+    "FINALEMENT",
+    "FINESSAYER",
+];
+
 /// Tokens and diagnostics produced by one complete lexical scan.
 ///
 /// Recovered tokens may have gaps where invalid characters or unsupported operators were
@@ -278,63 +335,7 @@ impl<'a> Lexer<'a> {
         }
         let text = self.source[start..self.position()].to_string();
         let upper = text.to_ascii_uppercase();
-        let kind = if matches!(
-            upper.as_str(),
-            "ALGORITHME"
-                | "TYPES"
-                | "VARIABLES"
-                | "DEBUT"
-                | "FIN"
-                | "SI"
-                | "ALORS"
-                | "SINON"
-                | "Finsi"
-                | "FINSI"
-                | "POUR"
-                | "FAIRE"
-                | "TABLEAU"
-                | "FINPOUR"
-                | "TANTQUE"
-                | "FINTANTQUE"
-                | "REPETER"
-                | "JUSQUA"
-                | "JUSQU'A"
-                | "ECRIRE"
-                | "LIRE"
-                | "VRAI"
-                | "FAUX"
-                | "DIV"
-                | "MOD"
-                | "ET"
-                | "OU"
-                | "NON"
-                | "ENTIER"
-                | "REEL"
-                | "CHAINE"
-                | "BOOLEEN"
-                | "CARACTERE"
-                | "FICHIER"
-                | "BINAIRE"
-                | "STRUCT"
-                | "FINSTRUCT"
-                | "OUVRIR"
-                | "FERMER"
-                | "EOF"
-                | "LIRE_LIGNE"
-                | "PROCEDURE"
-                | "FONCTION"
-                | "FINPROCEDURE"
-                | "FINFONCTION"
-                | "VAR"
-                | "CONSTANTES"
-                | "SELON"
-                | "FINSELON"
-                | "IMPORTER"
-                | "ESSAYER"
-                | "ATTRAPER"
-                | "FINALEMENT"
-                | "FINESSAYER"
-        ) {
+        let kind = if KEYWORDS.contains(&upper.as_str()) {
             TokenKind::Keyword
         } else {
             TokenKind::Identifier

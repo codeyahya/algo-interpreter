@@ -1,0 +1,6 @@
+Algorithme SemanticTypeMismatch
+Variables
+    age: entier
+Debut
+    age = "David"
+Fin

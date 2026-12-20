@@ -1,0 +1,20 @@
+Algorithme MatriceTest
+
+Types
+    Matrice = tableau[1..3, 1..4] de entier
+
+Variables
+    m: Matrice
+    i: entier
+    j: entier
+
+Debut
+    Pour i de 1 a 3 faire
+        Pour j de 1 a 4 faire
+            m[i, j] = i * 10 + j
+        FinPour
+    FinPour
+
+    Ecrire(m[1, 1])
+    Ecrire(m[2, 3])
+Fin

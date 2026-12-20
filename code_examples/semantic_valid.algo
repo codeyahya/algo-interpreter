@@ -1,0 +1,9 @@
+Algorithme SemanticValid
+Variables
+    age: entier
+Debut
+    age = 19
+    Si age >= 18 Alors
+        Ecrire("Majeur")
+    FinSi
+Fin

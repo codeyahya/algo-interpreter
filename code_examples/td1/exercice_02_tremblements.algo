@@ -1,0 +1,156 @@
+Algorithme TD1Exercice2Tremblements
+
+Types
+    Tremblement = Struct
+        lieu: chaine
+        latitude: reel
+        longitude: reel
+        magnitude: reel
+        duree: entier
+    FinStruct
+
+    TableauTremblements = tableau[1..100] de Tremblement
+
+Variables
+    tremblements: TableauTremblements
+    nombreTremblements: entier
+    fichierTremblements: Fichier binaire de Tremblement
+    lieuRecherche: chaine
+
+Procedure RemplirTem()
+Variables
+    i, dureeLue: entier
+    lieuLu: chaine
+    latitudeLue, longitudeLue, magnitudeLue: reel
+Debut
+    Pour i de 1 a nombreTremblements faire
+        Ecrire("Tremblement ", i, "- lieu de l'epicentre :")
+        Lire(lieuLu)
+        tremblements[i].lieu = lieuLu
+
+        Ecrire("Latitude :")
+        Lire(latitudeLue)
+        tremblements[i].latitude = latitudeLue
+
+        Ecrire("Longitude :")
+        Lire(longitudeLue)
+        tremblements[i].longitude = longitudeLue
+
+        magnitudeLue = -1.0
+        TantQue magnitudeLue < 0.0 ou magnitudeLue > 10.0 faire
+            Ecrire("Magnitude entre 0 et 10 :")
+            Lire(magnitudeLue)
+        FinTantQue
+        tremblements[i].magnitude = magnitudeLue
+
+        dureeLue = -1
+        TantQue dureeLue < 0 faire
+            Ecrire("Duree en secondes (0 ou plus) :")
+            Lire(dureeLue)
+        FinTantQue
+        tremblements[i].duree = dureeLue
+    FinPour
+Fin
+
+Fonction DureeCumuleeTab(nomLieu: chaine): entier
+Variables
+    i, total: entier
+Debut
+    total = 0
+    Pour i de 1 a nombreTremblements faire
+        Si tremblements[i].lieu == nomLieu Alors
+            total = total + tremblements[i].duree
+        FinSi
+    FinPour
+    DureeCumuleeTab = total
+Fin
+
+Procedure Sauvegarder(T: TableauTremblements, N: entier)
+Variables
+    i: entier
+Debut
+    Ouvrir(fichierTremblements, W)
+    Pour i de 1 a N faire
+        Ecrire(fichierTremblements, T[i])
+    FinPour
+    Fermer(fichierTremblements)
+Fin
+
+Procedure Afficher()
+Variables
+    courant: Tremblement
+Debut
+    Ouvrir(fichierTremblements, L)
+    TantQue NON EOF(fichierTremblements) faire
+        Lire(fichierTremblements, courant)
+        Ecrire("Lieu:", courant.lieu,
+            "Latitude:", courant.latitude,
+            "Longitude:", courant.longitude,
+            "Magnitude:", courant.magnitude,
+            "Duree:", courant.duree)
+    FinTantQue
+    Fermer(fichierTremblements)
+Fin
+
+Procedure Rechercher(nomLieu: chaine)
+Variables
+    courant: Tremblement
+    trouve: booleen
+Debut
+    trouve = faux
+    Ouvrir(fichierTremblements, L)
+    TantQue NON EOF(fichierTremblements) faire
+        Lire(fichierTremblements, courant)
+        Si courant.lieu == nomLieu Alors
+            trouve = vrai
+            Ecrire("Lieu:", courant.lieu,
+                "Latitude:", courant.latitude,
+                "Longitude:", courant.longitude,
+                "Magnitude:", courant.magnitude,
+                "Duree:", courant.duree)
+        FinSi
+    FinTantQue
+    Fermer(fichierTremblements)
+
+    Si NON trouve Alors
+        Ecrire("Aucun tremblement trouve")
+    FinSi
+Fin
+
+Fonction DureeCumuleeFichier(nomLieu: chaine): entier
+Variables
+    courant: Tremblement
+    total: entier
+Debut
+    total = 0
+    Ouvrir(fichierTremblements, L)
+    TantQue NON EOF(fichierTremblements) faire
+        Lire(fichierTremblements, courant)
+        Si courant.lieu == nomLieu Alors
+            total = total + courant.duree
+        FinSi
+    FinTantQue
+    Fermer(fichierTremblements)
+    DureeCumuleeFichier = total
+Fin
+
+Debut
+    nombreTremblements = -1
+    TantQue nombreTremblements < 0 ou nombreTremblements > 100 faire
+        Ecrire("Nombre de tremblements (0..100) :")
+        Lire(nombreTremblements)
+    FinTantQue
+
+    RemplirTem()
+    fichierTremblements = "td1_tremblements.bin"
+    Sauvegarder(tremblements, nombreTremblements)
+
+    Ecrire("Enregistrements sauvegardes :")
+    Afficher()
+
+    Ecrire("Lieu a rechercher :")
+    Lire(lieuRecherche)
+    Ecrire("Duree cumulee dans le tableau :", DureeCumuleeTab(lieuRecherche))
+    Ecrire("Duree cumulee dans le fichier :", DureeCumuleeFichier(lieuRecherche))
+    Rechercher(lieuRecherche)
+Fin

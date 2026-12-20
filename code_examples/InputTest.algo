@@ -1,0 +1,16 @@
+Algorithme InputTest
+
+Variables
+    age: entier
+    nom: chaine
+
+Debut
+    Ecrire("Entrez votre nom:")
+    Lire(nom)
+
+    Ecrire("Entrez votre age:")
+    Lire(age)
+
+    Ecrire("Bonjour ", nom)
+    Ecrire("Age: ", age)
+Fin

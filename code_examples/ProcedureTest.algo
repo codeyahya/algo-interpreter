@@ -1,0 +1,16 @@
+Algorithme ProcedureTest
+
+Procedure AfficherMessage()
+Debut
+    Ecrire("Hello")
+Fin
+
+Procedure AfficherNombre(n: entier)
+Debut
+    Ecrire(n)
+Fin
+
+Debut
+    AfficherMessage()
+    AfficherNombre(42)
+Fin

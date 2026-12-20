@@ -1,0 +1,10 @@
+Algorithme TestInput
+
+Variables
+    numb: entier
+
+Debut
+    Ecrire("Enter a number: ")
+    Lire(numb)
+    Ecrire("You entered: ", numb)
+Fin

@@ -1,0 +1,302 @@
+Algorithme InventoryAnalysis
+
+# ============================================================
+# INVENTORY AND SALES ANALYSIS
+# This program checks records, indexed fields, matrix bounds,
+# procedure/function parameters, sorting, and control flow.
+# ============================================================
+
+Types
+    Article = Struct
+        code: chaine
+        designation: chaine
+        categorie: chaine
+        quantite: entier
+        prixUnitaire: reel
+        actif: booleen
+    FinStruct
+
+    Catalogue = tableau[1..10] de Article
+    MatriceVentes = tableau[1..4, 1..3] de entier
+
+Variables
+    stock: Catalogue
+    ventes: MatriceVentes
+    copie: Article
+    i, j, nombreArticles: entier
+    quantiteTotale, quantiteVentes: entier
+    alertes, positionArticle: entier
+    sommeValeurs: reel
+    valeurMoyenne, valeurArticle: reel
+    cible: chaine
+    alerte: booleen
+    reste: entier
+
+Fonction ValeurArticle(article: Article): reel
+Debut
+    ValeurArticle = article.quantite * article.prixUnitaire
+FinFonction
+
+Fonction ChercherArticle(catalogue: Catalogue, nombre: entier, codeCherche: chaine): entier
+Variables
+    k: entier
+    resultat: entier
+Debut
+    resultat = 0
+    Pour k de 1 a nombre faire
+        Si minus(catalogue[k].code) == minus(codeCherche) Alors
+            resultat = k
+        FinSi
+    FinPour
+    ChercherArticle = resultat
+FinFonction
+
+Fonction CalculerValeur(catalogue: Catalogue, nombre: entier): reel
+Variables
+    k: entier
+    total: reel
+Debut
+    total = 0.0
+    Pour k de 1 a nombre faire
+        total = total + ValeurArticle(catalogue[k])
+    FinPour
+    CalculerValeur = total
+FinFonction
+
+Fonction TotalVentes(matrice: MatriceVentes): entier
+Variables
+    ligne, colonne: entier
+    total: entier
+Debut
+    total = 0
+    Pour ligne de 1 a 4 faire
+        Pour colonne de 1 a 3 faire
+            total = total + matrice[ligne, colonne]
+        FinPour
+    FinPour
+    TotalVentes = total
+FinFonction
+
+Fonction SousSeuil(article: Article, seuil: entier): booleen
+Debut
+    Si article.actif et article.quantite <= seuil Alors
+        SousSeuil = vrai
+    Sinon
+        SousSeuil = faux
+    FinSi
+FinFonction
+
+Procedure AfficherArticle(article: Article)
+Debut
+    Ecrire("Code :", article.code)
+    Ecrire("Designation :", article.designation)
+    Ecrire("Categorie :", article.categorie)
+    Ecrire("Quantite :", article.quantite)
+    Ecrire("Prix :", article.prixUnitaire)
+    Ecrire("Actif :", article.actif)
+FinProcedure
+
+Procedure AfficherMatrice(matrice: MatriceVentes)
+Variables
+    ligne, colonne: entier
+Debut
+    Pour ligne de 1 a 4 faire
+        Pour colonne de 1 a 3 faire
+            Ecrire("Vente", ligne, colonne, matrice[ligne, colonne])
+        FinPour
+    FinPour
+FinProcedure
+
+Procedure TrierStock()
+Variables
+    a, b: entier
+    temporaire: Article
+Debut
+    Pour a de 1 a nombreArticles - 1 faire
+        Pour b de 1 a nombreArticles - a faire
+            Si stock[b].quantite < stock[b + 1].quantite Alors
+                temporaire = stock[b]
+                stock[b] = stock[b + 1]
+                stock[b + 1] = temporaire
+            FinSi
+        FinPour
+    FinPour
+FinProcedure
+
+Debut
+    Ecrire("=== INVENTORY REPORT ===")
+    nombreArticles = 10
+
+    # Article 1
+    stock[1].code = "A01"
+    stock[1].designation = "Clavier"
+    stock[1].categorie = "Peripherique"
+    stock[1].quantite = 14
+    stock[1].prixUnitaire = 25.5
+    stock[1].actif = vrai
+
+    # Article 2
+    stock[2].code = "A02"
+    stock[2].designation = "Souris"
+    stock[2].categorie = "Peripherique"
+    stock[2].quantite = 8
+    stock[2].prixUnitaire = 12.0
+    stock[2].actif = vrai
+
+    # Article 3
+    stock[3].code = "A03"
+    stock[3].designation = "Ecran"
+    stock[3].categorie = "Affichage"
+    stock[3].quantite = 5
+    stock[3].prixUnitaire = 149.9
+    stock[3].actif = vrai
+
+    # Article 4
+    stock[4].code = "A04"
+    stock[4].designation = "Webcam"
+    stock[4].categorie = "Video"
+    stock[4].quantite = 3
+    stock[4].prixUnitaire = 48.0
+    stock[4].actif = vrai
+
+    # Article 5
+    stock[5].code = "A05"
+    stock[5].designation = "Casque"
+    stock[5].categorie = "Audio"
+    stock[5].quantite = 11
+    stock[5].prixUnitaire = 39.5
+    stock[5].actif = vrai
+
+    # Article 6
+    stock[6].code = "A06"
+    stock[6].designation = "Microphone"
+    stock[6].categorie = "Audio"
+    stock[6].quantite = 4
+    stock[6].prixUnitaire = 72.0
+    stock[6].actif = vrai
+
+    # Article 7
+    stock[7].code = "A07"
+    stock[7].designation = "Routeur"
+    stock[7].categorie = "Reseau"
+    stock[7].quantite = 6
+    stock[7].prixUnitaire = 85.0
+    stock[7].actif = vrai
+
+    # Article 8
+    stock[8].code = "A08"
+    stock[8].designation = "Adaptateur"
+    stock[8].categorie = "Reseau"
+    stock[8].quantite = 2
+    stock[8].prixUnitaire = 9.5
+    stock[8].actif = vrai
+
+    # Article 9
+    stock[9].code = "A09"
+    stock[9].designation = "Batterie"
+    stock[9].categorie = "Energie"
+    stock[9].quantite = 0
+    stock[9].prixUnitaire = 31.0
+    stock[9].actif = faux
+
+    # Article 10
+    stock[10].code = "A10"
+    stock[10].designation = "Chargeur"
+    stock[10].categorie = "Energie"
+    stock[10].quantite = 7
+    stock[10].prixUnitaire = 18.0
+    stock[10].actif = vrai
+
+    # Generate a small four-by-three sales matrix.
+    Pour i de 1 a 4 faire
+        Pour j de 1 a 3 faire
+            ventes[i, j] = i * 10 + j
+        FinPour
+    FinPour
+
+    # Print every article to exercise structure parameters by value.
+    Pour i de 1 a nombreArticles faire
+        Ecrire("Article numero", i)
+        AfficherArticle(stock[i])
+    FinPour
+
+    # Evaluate each article and accumulate inventory statistics.
+    quantiteTotale = 0
+    alertes = 0
+    sommeValeurs = 0.0
+    Pour i de 1 a nombreArticles faire
+        valeurArticle = ValeurArticle(stock[i])
+        sommeValeurs = sommeValeurs + valeurArticle
+        quantiteTotale = quantiteTotale + stock[i].quantite
+        Si SousSeuil(stock[i], 5) Alors
+            alertes = alertes + 1
+            Ecrire("Alerte de stock :", stock[i].code)
+        FinSi
+    FinPour
+    valeurMoyenne = sommeValeurs / nombreArticles
+    Ecrire("Quantite totale :", quantiteTotale)
+    Ecrire("Alertes actives :", alertes)
+    Ecrire("Valeur totale :", sommeValeurs)
+    Ecrire("Valeur moyenne par reference :", valeurMoyenne)
+
+    # Search codes without depending on capitalization.
+    cible = "a05"
+    positionArticle = ChercherArticle(stock, nombreArticles, cible)
+    Si positionArticle > 0 Alors
+        Ecrire("Article trouve :", positionArticle)
+        Ecrire("Designation en majuscules :", majus(stock[positionArticle].designation))
+        Ecrire("Code prefixe :", copy(stock[positionArticle].code, 1, 2))
+    Sinon
+        Ecrire("Article absent :", cible)
+    FinSi
+
+    # Count sales by traversing both dimensions independently.
+    AfficherMatrice(ventes)
+    quantiteVentes = TotalVentes(ventes)
+    Ecrire("Total des ventes :", quantiteVentes)
+
+    # Test integer remainder and a compound logical condition.
+    Pour i de 1 a nombreArticles faire
+        reste = stock[i].quantite mod 2
+        Si stock[i].actif et reste == 0 Alors
+            Ecrire("Stock pair :", stock[i].code, stock[i].quantite)
+        FinSi
+    FinPour
+
+    # A while loop reports active items until the array is exhausted.
+    i = 1
+    TantQue i <= nombreArticles faire
+        Si stock[i].actif Alors
+            Ecrire("Reference active :", stock[i].code)
+        FinSi
+        i = i + 1
+    FinTantQue
+
+    # Repeat-until counts a bounded prefix of the catalogue.
+    i = 1
+    j = 0
+    Repeter
+        Si stock[i].quantite > 0 Alors
+            j = j + 1
+        FinSi
+        i = i + 1
+    Jusqu'a i > 5
+    Ecrire("References avec stock dans le premier groupe :", j)
+
+    # Sorting uses whole-record copies and keeps each record together.
+    TrierStock()
+    Pour i de 1 a nombreArticles faire
+        Ecrire("Classement", i, stock[i].code, stock[i].quantite)
+    FinPour
+
+    # Verify independent copies after sorting.
+    copie = stock[1]
+    stock[1].quantite = stock[1].quantite + 1
+    Ecrire("Copie avant modification :", copie.code, copie.quantite)
+    Ecrire("Stock apres modification :", stock[1].code, stock[1].quantite)
+
+    # Finish with a string search and report footer.
+    Ecrire("Longueur de designation :", long(stock[1].designation))
+    Ecrire("Position de la lettre :", position(copy("ab", 1, 1), minus(stock[1].designation)))
+    Ecrire("=== END INVENTORY REPORT ===")
+Fin

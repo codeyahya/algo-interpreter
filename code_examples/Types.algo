@@ -1,0 +1,19 @@
+Algorithme Types
+
+Variables
+    nom: chaine
+    actif: booleen
+    lettre: caractere
+    prix: reel
+
+Debut
+    nom = "David"
+    actif = vrai
+    lettre = 'A'
+    prix = 15.5
+
+    Ecrire(nom)
+    Ecrire(actif)
+    Ecrire(lettre)
+    Ecrire(prix)
+Fin

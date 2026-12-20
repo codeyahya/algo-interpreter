@@ -1,5 +1,9 @@
 /target
-code_examples/
+code_examples/dev-mode
+code_examples/td1.pdf
+code_examples/td2.pdf
+code_examples/Révision Algo.pdf
+code_examples/README.md
 tests/
 # Environment and secrets
 .env

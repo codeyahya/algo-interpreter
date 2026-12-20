@@ -1,0 +1,10 @@
+Algorithme BuiltinsMath
+
+Debut
+    Ecrire(abs(-10))    // 10
+    Ecrire(abs(-3.5))   // 3.5
+    Ecrire(racine(9))   // 3
+    Ecrire(arrondi(2.5)) // 3
+    Ecrire(arrondi(-2.5)) // -3
+    Ecrire(entier(-3.9)) // -3
+Fin

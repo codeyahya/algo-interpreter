@@ -1,0 +1,289 @@
+Algorithme StressTestTableaux
+
+Types
+    Notes = Tableau[-3..3] de entier
+    Prix = Tableau[1..6] de reel
+    Grille = Tableau[1..4, 1..4] de entier
+    Vecteur = Tableau[0..9] de entier
+    PetitTableau = Tableau[5..8] de entier
+
+Variables
+    notes: Notes
+    prix: Prix
+    grille: Grille
+    vecteur: Vecteur
+    copie: Notes
+    inverse: Notes
+    trie: Notes
+    inverseVecteur, trieVecteur: Vecteur
+    petit: PetitTableau
+
+    i, j, temp, compteur: entier
+    total, moyennePrix: reel
+    recherche, trouve: booleen
+
+Debut
+
+    Ecrire("=====================")
+    Ecrire("       STRESS TEST : TABLEAUX")
+    Ecrire("=====================")
+
+    # ========================================
+    # 1. INITIALISATION ET BORNES
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 1. INITIALISATION ET BORNES ---")
+
+    Pour i de -3 a 3 faire
+        notes[i] = i * i
+    FinPour
+
+    Ecrire("Taille : ", taille(notes))
+    Ecrire("Borne inferieure : ", borneinf(notes))
+    Ecrire("Borne superieure : ", bornesup(notes))
+
+    Pour i de -3 a 3 faire
+        Ecrire("notes[", i, "] = ", notes[i])
+    FinPour
+
+    # ========================================
+    # 2. OPERATIONS STATISTIQUES
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 2. STATISTIQUES ---")
+
+    Ecrire("Somme : ", somme(notes))
+    Ecrire("Moyenne : ", moyenne(notes))
+    Ecrire("Minimum : ", minimum(notes))
+    Ecrire("Maximum : ", maximum(notes))
+
+    # ========================================
+    # 3. COPIE ET INDEPENDANCE
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 3. COPIE ET INDEPENDANCE ---")
+
+    copie = notes
+
+    Ecrire("Copie initiale :")
+
+    Pour i de -3 a 3 faire
+        Ecrire(copie[i])
+    FinPour
+
+    copie[-3] = 999
+    copie[0] = 888
+
+    Ecrire("Copie modifiee :")
+
+    Pour i de -3 a 3 faire
+        Ecrire(copie[i])
+    FinPour
+
+    Ecrire("Tableau original :")
+
+    Pour i de -3 a 3 faire
+        Ecrire(notes[i])
+    FinPour
+
+    # ========================================
+    # 4. INVERSION ET TRI
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 4. INVERSION ET TRI ---")
+
+    notes[-3] = 45
+    notes[-2] = 12
+    notes[-1] = 89
+    notes[0] = 3
+    notes[1] = 67
+    notes[2] = 24
+    notes[3] = 51
+
+    inverse = inverser(notes)
+    trie = trier(notes)
+
+    Ecrire("Original :")
+    Pour i de -3 a 3 faire
+        Ecrire(notes[i])
+    FinPour
+
+    Ecrire("Inverse :")
+    Pour i de -3 a 3 faire
+        Ecrire(inverse[i])
+    FinPour
+
+    Ecrire("Trie :")
+    Pour i de -3 a 3 faire
+        Ecrire(trie[i])
+    FinPour
+
+    Ecrire("Bornes du tableau inverse : ",
+        borneinf(inverse), " a ", bornesup(inverse))
+
+    # ========================================
+    # 5. MODIFICATION DU TABLEAU TRIE
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 5. MODIFICATION APRES TRI ---")
+
+    trie[-3] = -100
+
+    Ecrire("Minimum du tableau trie modifie : ", minimum(trie))
+    Ecrire("Maximum du tableau trie modifie : ", maximum(trie))
+    Ecrire("Minimum du tableau original : ", minimum(notes))
+
+    # ========================================
+    # 6. TABLEAU DE REELS
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 6. TABLEAU DE REELS ---")
+
+    prix[1] = 12.5
+    prix[2] = 8.75
+    prix[3] = 19.99
+    prix[4] = 4.5
+    prix[5] = 30.25
+    prix[6] = 15.0
+
+    Ecrire("Taille : ", taille(prix))
+    Ecrire("Somme : ", somme(prix))
+    Ecrire("Moyenne : ", moyenne(prix))
+    Ecrire("Minimum : ", minimum(prix))
+    Ecrire("Maximum : ", maximum(prix))
+
+    # ========================================
+    # 7. TABLEAU MULTIDIMENSIONNEL
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 7. MATRICE ---")
+
+    Pour i de 1 a 4 faire
+        Pour j de 1 a 4 faire
+            grille[i, j] = i * 10 + j
+        FinPour
+    FinPour
+
+    Ecrire("Contenu de la matrice :")
+
+    Pour i de 1 a 4 faire
+        Pour j de 1 a 4 faire
+            Ecrire(grille[i, j], " ")
+        FinPour
+    FinPour
+
+    Ecrire("Taille totale : ", taille(grille))
+
+    # ========================================
+    # 8. MODIFICATION DE LA MATRICE
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 8. MODIFICATION DE LA MATRICE ---")
+
+    grille[2, 3] = 999
+    grille[4, 4] = -999
+
+    Ecrire("grille[2,3] = ", grille[2, 3])
+    Ecrire("grille[4,4] = ", grille[4, 4])
+
+    # ========================================
+    # 9. RECHERCHE DANS UN TABLEAU
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 9. RECHERCHE ---")
+
+    recherche = faux
+    compteur = 0
+
+    Pour i de -3 a 3 faire
+        Si notes[i] == 24 Alors
+            recherche = vrai
+            compteur = i
+        FinSi
+    FinPour
+
+    Si recherche Alors
+        Ecrire("Valeur trouvee a l'indice ", compteur)
+    Sinon
+        Ecrire("Valeur introuvable")
+    FinSi
+
+    # ========================================
+    # 10. TABLEAU AVEC BORNES NON STANDARD
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 10. BORNES NON STANDARD ---")
+
+    Pour i de 5 a 8 faire
+        petit[i] = i * 100
+    FinPour
+
+    Ecrire("Taille : ", taille(petit))
+    Ecrire("Borne inferieure : ", borneinf(petit))
+    Ecrire("Borne superieure : ", bornesup(petit))
+
+    Pour i de 5 a 8 faire
+        Ecrire("petit[", i, "] = ", petit[i])
+    FinPour
+
+    # ========================================
+    # 11. TABLEAU DE DIX ELEMENTS
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 11. VECTEUR ---")
+
+    Pour i de 0 a 9 faire
+        vecteur[i] = alea(-100, 100)
+    FinPour
+
+    Ecrire("Vecteur genere :")
+
+    Pour i de 0 a 9 faire
+        Ecrire(vecteur[i])
+    FinPour
+
+    Ecrire("Somme : ", somme(vecteur))
+    Ecrire("Moyenne : ", moyenne(vecteur))
+    Ecrire("Minimum : ", minimum(vecteur))
+    Ecrire("Maximum : ", maximum(vecteur))
+
+    # ========================================
+    # 12. TESTS COMBINES
+    # ========================================
+
+    Ecrire("")
+    Ecrire("--- 12. TESTS COMBINES ---")
+
+    inverseVecteur = inverser(vecteur)
+    trieVecteur = trier(vecteur)
+
+    Ecrire("Premier element original : ", vecteur[0])
+    Ecrire("Dernier element original : ", vecteur[9])
+
+    Ecrire("Premier element inverse : ", inverseVecteur[0])
+    Ecrire("Dernier element inverse : ", inverseVecteur[9])
+
+    Ecrire("Minimum trie : ", minimum(trieVecteur))
+    Ecrire("Maximum trie : ", maximum(trieVecteur))
+
+    Ecrire("Somme originale : ", somme(vecteur))
+    Ecrire("Somme inverse : ", somme(inverseVecteur))
+    Ecrire("Somme trie : ", somme(trieVecteur))
+
+    Ecrire("")
+    Ecrire("=====================")
+    Ecrire("       FIN DU STRESS TEST")
+    Ecrire("=====================")
+
+Fin

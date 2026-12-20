@@ -1,0 +1,14 @@
+Algorithme Test
+
+Variables
+    a: entier
+    b: entier
+    resultat: booleen
+
+Debut
+    a = 10
+    b = 20
+    resultat = a == b
+
+    Ecrire(resultat) 
+Fin

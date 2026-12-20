@@ -1,0 +1,10 @@
+Algorithme BuiltinsStrings
+
+Debut
+    Ecrire(long("Bonjour"))          // 7
+    Ecrire(copy("Bonjour", 2, 3))    // onj
+    Ecrire(position("jour", "Bonjour")) // 4
+    Ecrire(position("xyz", "Bonjour"))  // 0
+    Ecrire(MAJUS("bonjour"))         // BONJOUR
+    Ecrire(Minus("BONJOUR"))         // bonjour
+Fin

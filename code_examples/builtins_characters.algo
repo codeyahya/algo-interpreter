@@ -1,0 +1,7 @@
+Algorithme BuiltinsCharacters
+
+Debut
+    Ecrire(ascii('a')) // 65
+    Ecrire(car(66))    // A
+    Ecrire(ascii('é')) // 233
+Fin
