@@ -10,6 +10,9 @@ type Sound
 type Music
 type SoundPlayback
 type MusicPlayback
+type PhysicsWorld
+type PhysicsBody
+type Collider
 type Rectangle
 const KeyA: int = 65
 const KeyB: int = 66
@@ -216,6 +219,74 @@ function GetMusicTimePlayed(playback: MusicPlayback): float
 function GetMusicTimeLength(playback: MusicPlayback): float
 procedure SetMasterVolume(volume: float)
 function GetMasterVolume(): float
+/// Body kind constants accepted by CreateBody.
+const PhysicsStatic: int = 0
+const PhysicsDynamic: int = 1
+const PhysicsKinematic: int = 2
+/// Creates a physics world with screen pixel dimensions converted using pixelsPerUnit. One unit is one metre.
+function CreatePhysicsWorld(pixelsPerUnit: float): PhysicsWorld
+procedure DestroyPhysicsWorld(world: PhysicsWorld)
+/// Gravity and body position/velocity use logical pixels and seconds; positive Y points down.
+procedure SetPhysicsGravity(world: PhysicsWorld, gravity: Vector2)
+function GetPhysicsGravity(world: PhysicsWorld): Vector2
+procedure SetPhysicsTimeStep(world: PhysicsWorld, seconds: float)
+/// Maximum fixed steps per rendered frame, clamped to a safe range.
+procedure SetPhysicsSubsteps(world: PhysicsWorld, count: int)
+procedure SetPhysicsEnabled(world: PhysicsWorld, enabled: boolean)
+function IsPhysicsEnabled(world: PhysicsWorld): boolean
+/// Body rotation is in degrees, positive clockwise on screen. Velocity is pixels per second.
+function CreateBody(world: PhysicsWorld, bodyType: int, position: Vector2): PhysicsBody
+procedure DestroyBody(body: PhysicsBody)
+procedure SetBodyPosition(body: PhysicsBody, position: Vector2)
+function GetBodyPosition(body: PhysicsBody): Vector2
+procedure SetBodyRotation(body: PhysicsBody, degrees: float)
+function GetBodyRotation(body: PhysicsBody): float
+procedure SetBodyVelocity(body: PhysicsBody, velocity: Vector2)
+function GetBodyVelocity(body: PhysicsBody): Vector2
+procedure SetBodyAngularVelocity(body: PhysicsBody, degreesPerSecond: float)
+function GetBodyAngularVelocity(body: PhysicsBody): float
+procedure ApplyForce(body: PhysicsBody, force: Vector2)
+procedure ApplyImpulse(body: PhysicsBody, impulse: Vector2)
+procedure ApplyTorque(body: PhysicsBody, torque: float)
+procedure ApplyAngularImpulse(body: PhysicsBody, impulse: float)
+procedure SetBodyMass(body: PhysicsBody, kilograms: float)
+function GetBodyMass(body: PhysicsBody): float
+procedure SetBodyGravityScale(body: PhysicsBody, scale: float)
+procedure SetBodyFixedRotation(body: PhysicsBody, fixed: boolean)
+procedure SetBodyEnabled(body: PhysicsBody, enabled: boolean)
+function IsBodyEnabled(body: PhysicsBody): boolean
+/// Circle radius and box dimensions are logical pixels. Multiple colliders may share a body.
+function CreateCircleCollider(body: PhysicsBody, radius: float): Collider
+function CreateBoxCollider(body: PhysicsBody, width: float, height: float): Collider
+function CreateCapsuleCollider(body: PhysicsBody, halfHeight: float, radius: float): Collider
+/// Convex hull of semicolon-separated x,y pixel coordinates.
+function CreatePolygonCollider(body: PhysicsBody, points: string): Collider
+procedure DestroyCollider(collider: Collider)
+procedure SetColliderSensor(collider: Collider, sensor: boolean)
+function IsColliderSensor(collider: Collider): boolean
+procedure SetColliderFriction(collider: Collider, friction: float)
+procedure SetColliderRestitution(collider: Collider, restitution: float)
+procedure SetColliderDensity(collider: Collider, density: float)
+procedure SetColliderOffset(collider: Collider, offset: Vector2)
+procedure SetColliderEnabled(collider: Collider, enabled: boolean)
+function IsColliding(world: PhysicsWorld, bodyA: PhysicsBody, bodyB: PhysicsBody): boolean
+/// Started=true reads start events; false reads end events. Indices are zero-based and frame-scoped.
+function GetCollisionCount(world: PhysicsWorld, started: boolean): int
+function GetCollisionBodyA(world: PhysicsWorld, started: boolean, index: int): PhysicsBody
+function GetCollisionBodyB(world: PhysicsWorld, started: boolean, index: int): PhysicsBody
+function GetCollisionPoint(world: PhysicsWorld, started: boolean, index: int): Vector2
+function GetCollisionNormal(world: PhysicsWorld, started: boolean, index: int): Vector2
+function GetCollisionImpulse(world: PhysicsWorld, started: boolean, index: int): float
+/// Ray direction is normalized internally. Query values and hit position use logical pixels.
+function Raycast(world: PhysicsWorld, origin: Vector2, direction: Vector2, maxDistance: float): boolean
+function GetRaycastBody(world: PhysicsWorld): PhysicsBody
+function GetRaycastCollider(world: PhysicsWorld): Collider
+function GetRaycastPosition(world: PhysicsWorld): Vector2
+function GetRaycastNormal(world: PhysicsWorld): Vector2
+function GetRaycastDistance(world: PhysicsWorld): float
+procedure SetPhysicsDebugDraw(enabled: boolean)
+/// Draws collider axis-aligned bounds through the existing renderer. Call inside a camera scope to transform the overlay.
+procedure DrawPhysicsDebug()
 /// Draws with the selected default font, or the platform sans-serif font.
 procedure DrawText(text: string, position: Vector2, fontSize: float, color: Color)
 /// Character and line spacing are extra logical pixels per glyph and line.

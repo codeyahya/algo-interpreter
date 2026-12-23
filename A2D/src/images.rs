@@ -292,7 +292,7 @@ impl<T> Table<T> {
             return None;
         }
         let value = s.value.take()?;
-        s.generation = s.generation.wrapping_add(1).max(1) & 0x3fff_ffff;
+        s.generation = s.generation.wrapping_add(1).max(1) & 0x0fff_ffff;
         if s.generation == 0 {
             s.generation = 1
         }
@@ -312,18 +312,18 @@ impl<T> Table<T> {
     }
 }
 fn encode(index: u32, generation: u32, kind: u8) -> i64 {
-    (((kind as u64 & 0x7) << 59)
-        | ((generation as u64 & 0x3fff_ffff) << 29)
-        | (index as u64 & 0x1fff_ffff)) as i64
+    (((kind as u64 & 0xf) << 58)
+        | ((generation as u64 & 0x0fff_ffff) << 30)
+        | (index as u64 & 0x3fff_ffff)) as i64
 }
 fn decode(id: i64) -> Option<(u32, u32, u8)> {
     if id <= 0 {
         return None;
     }
     let raw = id as u64;
-    let index = (raw & 0x1fff_ffff) as u32;
-    let generation = ((raw >> 29) & 0x3fff_ffff) as u32;
-    let kind = ((raw >> 59) & 0x7) as u8;
+    let index = (raw & 0x3fff_ffff) as u32;
+    let generation = ((raw >> 30) & 0x0fff_ffff) as u32;
+    let kind = ((raw >> 58) & 0xf) as u8;
     (generation != 0).then_some((index, generation, kind))
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -346,6 +346,7 @@ pub struct Resources {
     next_identity: u64,
     pub fonts: FontStore,
     pub audio: crate::audio::AudioSystem,
+    pub physics: crate::physics::PhysicsSystem,
 }
 impl Default for Resources {
     fn default() -> Self {
@@ -355,6 +356,7 @@ impl Default for Resources {
             next_identity: 0,
             fonts: FontStore::default(),
             audio: crate::audio::AudioSystem::default(),
+            physics: crate::physics::PhysicsSystem::default(),
         }
     }
 }

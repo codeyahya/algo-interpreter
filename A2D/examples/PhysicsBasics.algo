@@ -1,0 +1,42 @@
+Importer "A2D.algoxh"
+
+Algorithme PhysicsBasics
+Variables
+    window: Window
+    world: PhysicsWorld
+    floorBody: PhysicsBody
+    boxBody: PhysicsBody
+    floorShape: Collider
+    boxShape: Collider
+    boxPosition: Vector2
+    background: Color
+    floorColor: Color
+    boxColor: Color
+Procedure Init()
+Debut
+    world = CreatePhysicsWorld(50)
+    SetPhysicsGravity(world, CreateVector(0, 900))
+    floorBody = CreateBody(world, PhysicsStatic, CreateVector(400, 550))
+    floorShape = CreateBoxCollider(floorBody, 760, 40)
+    SetColliderFriction(floorShape, 0.8)
+    boxBody = CreateBody(world, PhysicsDynamic, CreateVector(400, 120))
+    boxShape = CreateBoxCollider(boxBody, 70, 70)
+    SetBodyFixedRotation(boxBody, vrai)
+    background = CreateColor(18, 24, 36, 255)
+    floorColor = CreateColor(80, 105, 130, 255)
+    boxColor = CreateColor(244, 164, 65, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    boxPosition = GetBodyPosition(boxBody)
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangle(20, 530, 760, 40, floorColor)
+    DrawRectangle(GetVectorX(boxPosition) - 35, GetVectorY(boxPosition) - 35, 70, 70, boxColor)
+Fin
+Debut
+    window = CreateWindow("A2D Physics Basics", 800, 600)
+    Run()
+Fin

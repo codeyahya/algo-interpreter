@@ -192,6 +192,7 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
     register_image_texture_natives(registry, &scene)?;
     register_font_natives(registry, &scene)?;
     register_audio_natives(registry, &scene)?;
+    crate::physics_registration::register_physics_natives(registry, &scene)?;
     for (name, query) in [
         (
             "IsKeyDown",

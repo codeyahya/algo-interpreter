@@ -1,0 +1,64 @@
+Importer "A2D.algoxh"
+
+Algorithme PlatformerPhysics
+Variables
+    window: Window
+    world: PhysicsWorld
+    floorBody: PhysicsBody
+    playerBody: PhysicsBody
+    floorShape: Collider
+    playerShape: Collider
+    playerPosition: Vector2
+    playerVelocity: Vector2
+    speed: reel
+    jumpSpeed: reel
+    horizontal: reel
+    grounded: booleen
+    background: Color
+    floorColor: Color
+    playerColor: Color
+Procedure Init()
+Debut
+    world = CreatePhysicsWorld(50)
+    SetPhysicsGravity(world, CreateVector(0, 950))
+    floorBody = CreateBody(world, PhysicsStatic, CreateVector(400, 560))
+    floorShape = CreateBoxCollider(floorBody, 760, 40)
+    SetColliderFriction(floorShape, 0.9)
+    playerBody = CreateBody(world, PhysicsDynamic, CreateVector(400, 480))
+    playerShape = CreateBoxCollider(playerBody, 48, 64)
+    SetColliderFriction(playerShape, 0.1)
+    SetBodyFixedRotation(playerBody, vrai)
+    speed = 260
+    jumpSpeed = -430
+    background = CreateColor(20, 27, 42, 255)
+    floorColor = CreateColor(73, 91, 116, 255)
+    playerColor = CreateColor(80, 195, 155, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    horizontal = 0
+    Si IsKeyDown(KeyLeft) Et horizontal >= -10 Alors
+        horizontal = -speed
+    FinSi
+    Si IsKeyDown(KeyRight) Et horizontal <= (800-10) Alors
+        horizontal = horizontal + speed
+    FinSi
+    playerVelocity = GetBodyVelocity(playerBody)
+    playerVelocity = CreateVector(horizontal, GetVectorY(playerVelocity))
+    grounded = IsColliding(world, playerBody, floorBody)
+    Si grounded Et IsKeyPressed(KeySpace) Alors
+        playerVelocity = CreateVector(horizontal, jumpSpeed)
+    FinSi
+    SetBodyVelocity(playerBody, playerVelocity)
+    playerPosition = GetBodyPosition(playerBody)
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangle(20, 540, 760, 40, floorColor)
+    DrawRectangle(GetVectorX(playerPosition) - 24, GetVectorY(playerPosition) - 32, 48, 64, playerColor)
+Fin
+Debut
+    window = CreateWindow("A2D Platformer Physics", 800, 600)
+    Run()
+Fin

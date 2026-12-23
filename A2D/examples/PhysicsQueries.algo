@@ -1,0 +1,59 @@
+Importer "A2D.algoxh"
+
+Algorithme PhysicsQueries
+Variables
+    window: Window
+    world: PhysicsWorld
+    wallBody: PhysicsBody
+    moverBody: PhysicsBody
+    wallShape: Collider
+    moverShape: Collider
+    hitBody: PhysicsBody
+    hitCollider: Collider
+    hitPosition: Vector2
+    hitNormal: Vector2
+    hitDistance: reel
+    found: booleen
+    background: Color
+    wallColor: Color
+    moverColor: Color
+    rayColor: Color
+Procedure Init()
+Debut
+    world = CreatePhysicsWorld(50)
+    SetPhysicsGravity(world, CreateVector(0, 0))
+    wallBody = CreateBody(world, PhysicsStatic, CreateVector(420, 300))
+    wallShape = CreateBoxCollider(wallBody, 36, 260)
+    moverBody = CreateBody(world, PhysicsDynamic, CreateVector(220, 300))
+    moverShape = CreateCircleCollider(moverBody, 28)
+    SetBodyGravityScale(moverBody, 0)
+    background = CreateColor(18, 25, 39, 255)
+    wallColor = CreateColor(95, 110, 140, 255)
+    moverColor = CreateColor(65, 180, 245, 255)
+    rayColor = CreateColor(255, 205, 85, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    found = Raycast(world, CreateVector(30, 300), CreateVector(1, 0), 740)
+    Si found Alors
+        hitBody = GetRaycastBody(world)
+        hitCollider = GetRaycastCollider(world)
+        hitPosition = GetRaycastPosition(world)
+        hitNormal = GetRaycastNormal(world)
+        hitDistance = GetRaycastDistance(world)
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangle(402, 170, 36, 260, wallColor)
+    DrawCircle(220, 300, 28, moverColor)
+    Si found Alors
+        DrawLine(30, 300, GetVectorX(hitPosition), GetVectorY(hitPosition), rayColor)
+        DrawCircle(GetVectorX(hitPosition), GetVectorY(hitPosition), 6, CreateColor(250, 90, 75, 255))
+    FinSi
+Fin
+Debut
+    window = CreateWindow("A2D Physics Queries", 800, 600)
+    Run()
+Fin

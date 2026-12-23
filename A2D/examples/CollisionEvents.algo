@@ -1,0 +1,71 @@
+Importer "A2D.algoxh"
+
+Algorithme CollisionEvents
+Variables
+    window: Window
+    world: PhysicsWorld
+    wallBody: PhysicsBody
+    sensorBody: PhysicsBody
+    moverBody: PhysicsBody
+    wallShape: Collider
+    sensorShape: Collider
+    moverShape: Collider
+    moverPosition: Vector2
+    hitPoint: Vector2
+    hasHit: booleen
+    startCount: entier
+    endCount: entier
+    background: Color
+    wallColor: Color
+    moverColor: Color
+    hitColor: Color
+Procedure Init()
+Debut
+    world = CreatePhysicsWorld(50)
+    SetPhysicsGravity(world, CreateVector(0, 0))
+    wallBody = CreateBody(world, PhysicsStatic, CreateVector(400, 300))
+    wallShape = CreateBoxCollider(wallBody, 30, 260)
+    sensorBody = CreateBody(world, PhysicsStatic, CreateVector(650, 300))
+    sensorShape = CreateCircleCollider(sensorBody, 80)
+    SetColliderSensor(sensorShape, vrai)
+    moverBody = CreateBody(world, PhysicsDynamic, CreateVector(90, 300))
+    moverShape = CreateCircleCollider(moverBody, 24)
+    SetBodyGravityScale(moverBody, 0)
+    SetBodyVelocity(moverBody, CreateVector(170, 0))
+    SetPhysicsDebugDraw(vrai)
+    background = CreateColor(19, 25, 39, 255)
+    wallColor = CreateColor(95, 108, 135, 255)
+    moverColor = CreateColor(75, 170, 245, 255)
+    hitColor = CreateColor(250, 100, 95, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    moverPosition = GetBodyPosition(moverBody)
+    startCount = GetCollisionCount(world, vrai)
+    endCount = GetCollisionCount(world, faux)
+    Si startCount > 0 Alors
+        hitPoint = GetCollisionPoint(world, vrai, 0)
+        hasHit = vrai
+    FinSi
+    Si endCount > 0 Alors
+        hasHit = faux
+    FinSi
+    Si GetVectorX(moverPosition) > 720 Alors
+        SetBodyPosition(moverBody, CreateVector(90, 300))
+        SetBodyVelocity(moverBody, CreateVector(170, 0))
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangle(385, 170, 30, 260, wallColor)
+    DrawCircle(650, 300, 80, CreateColor(85, 125, 185, 90))
+    DrawCircle(GetVectorX(moverPosition), GetVectorY(moverPosition), 24, moverColor)
+    Si hasHit Alors
+        DrawCircle(GetVectorX(hitPoint), GetVectorY(hitPoint), 8, hitColor)
+    FinSi
+Fin
+Debut
+    window = CreateWindow("A2D Collision Events", 800, 600)
+    Run()
+Fin

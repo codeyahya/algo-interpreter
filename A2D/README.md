@@ -106,4 +106,14 @@ M7 uses Kira with CPAL output and Symphonia decoding. Sound effects are decoded 
 
 `LoadSound` and `LoadMusic` return typed generational handles and begin loading asynchronously. Poll `IsSoundReady` or `IsMusicReady` before playback when you need a loading state. `PlaySound` and `PlayMusic` return per-playback handles. Volume and master volume use `0.0..1.0`, pitch uses `0.25..4.0`, and sound pan uses `-1.0..1.0`. `PlayMusic(music, true)` loops the stream. Supported codecs are WAV PCM, OGG Vorbis, MP3, and FLAC through Symphonia; these features are selected explicitly in the A2D manifest. Included generated example WAVs are CC0; see `examples/assets/AUDIO-ASSETS.txt`.
 
+## Collision detection and physics (M8)
+
+Physics uses Rapier2D 0.36.1 and runs separately from rendering. Create a world explicitly with `CreatePhysicsWorld(pixelsPerUnit)`; one Rapier metre maps to that many logical screen pixels. Positions, collider dimensions, velocities, gravity and ray distances use pixels (and seconds), with screen coordinates increasing downwards. Angles use clockwise degrees. Force, impulse, torque, mass and density use SI units. A dynamic body's mass includes its colliders' density-derived mass plus any value set by `SetBodyMass` as additional mass.
+
+Each world advances with a 1/60 second fixed step, up to eight steps per rendered frame by default. `SetPhysicsTimeStep` accepts 1/240 through 0.1 seconds; `SetPhysicsSubsteps` sets a maximum of 1 through 32. The app advances every world after `Update(deltaTime)` and before `Draw()`. Collision start/end lists are snapshots scoped to that rendered frame. `GetCollisionPoint` reports the midpoint between collider centers, while contact normals and impulses come from Rapier; sensor events have zero impulse. Destroying bodies, colliders, or worlds immediately invalidates their typed generational handles and removes cached event/raycast references.
+
+`CreateBody` accepts `PhysicsStatic`, `PhysicsDynamic`, or `PhysicsKinematic`. Multiple circle, box, capsule, and convex-hull polygon colliders can attach to a body; sensors participate in overlap events without physical response. `Raycast` returns the nearest hit and stores its result for the `GetRaycast...` accessors. Physics debug drawing currently outlines each collider's axis-aligned bounds through the regular renderer; it is a diagnostic overlay rather than an exact shape renderer. No joints are exposed in M8.
+
+`PhysicsBasics.algo`, `PlatformerPhysics.algo`, `CollisionEvents.algo`, and `PhysicsQueries.algo` demonstrate fixed-step falling, a controllable platformer body, sensor overlap and collision events, and raycast hits.
+
 Run `Audio.algo`, `Music.algo`, and `AudioControls.algo` through the A2D runner. They use generated local assets and demonstrate asynchronous loading, overlapping effects, looping music, playback control, panning, pitch and master volume.

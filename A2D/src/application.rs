@@ -324,12 +324,33 @@ impl ApplicationHandler for App<'_, '_> {
                                 el.exit();
                                 return;
                             }
+                            let dt = dt as f32;
+                            self.scene
+                                .borrow()
+                                .resources
+                                .borrow_mut()
+                                .physics
+                                .advance_frame(dt);
                             self.scene.borrow_mut().clear_frame();
                             let draw_result = context.invoke_procedure_callback(
                                 "Draw",
                                 &[],
                                 algo::lexer::Span::new(0, 0),
                             );
+                            let debug_geometry = self
+                                .scene
+                                .borrow()
+                                .resources
+                                .borrow()
+                                .physics
+                                .debug_geometry();
+                            if !debug_geometry.is_empty() {
+                                if let Err(e) =
+                                    self.scene.borrow_mut().push_geometry(debug_geometry)
+                                {
+                                    tracing::warn!(error=?e,"A2D physics debug draw exceeded scene limits");
+                                }
+                            }
                             self.scene.borrow_mut().finish_draw();
                             if let Err(e) = draw_result {
                                 tracing::error!(error=%e,"Algo Draw callback failed");

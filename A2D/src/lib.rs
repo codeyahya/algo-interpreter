@@ -9,6 +9,8 @@ pub mod geometry;
 pub mod images;
 pub mod input;
 pub mod math;
+pub mod physics;
+pub mod physics_registration;
 pub mod registration;
 
 pub use algo::interpreter::NativeRegistry;
