@@ -1,0 +1,54 @@
+Importer "A2D.algoxh"
+
+Algorithme Camera2DExample
+Variables
+    fenetre: Window
+    camera: Camera2D
+    target: Vector2
+    offset: Vector2
+    background: Color
+    grid: Color
+    blue: Color
+    orange: Color
+    white: Color
+Procedure Init()
+Debut
+    target = CreateVector(0, 0)
+    offset = CreateVector(400, 300)
+    camera = CreateCamera2D(target, offset, 0, 1)
+    camera = SetCameraRotation(camera, 18)
+    camera = SetCameraZoom(camera, 1.2)
+    background = CreateColor(20, 25, 39, 255)
+    grid = CreateColor(55, 67, 86, 255)
+    blue = CreateColor(70, 150, 245, 255)
+    orange = CreateColor(245, 125, 70, 240)
+    white = CreateColor(240, 244, 250, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginScissorMode(100, 90, 600, 420)
+    BeginCamera2D(camera)
+        DrawLine(-400, 0, 400, 0, white)
+        DrawLine(0, -250, 0, 250, white)
+        DrawLine(-300, -200, 300, -200, grid)
+        DrawLine(-300, 200, 300, 200, grid)
+        DrawLine(-300, -200, -300, 200, grid)
+        DrawLine(300, -200, 300, 200, grid)
+        DrawRectangle(-80, -55, 160, 110, blue)
+        DrawCircle(180, -75, 55, orange)
+        DrawTriangle(CreateVector(-230, 130), CreateVector(-140, 115), CreateVector(-185, 220), white)
+    EndCamera2D()
+    EndScissorMode()
+    DrawRectangleLines(100, 90, 600, 420, white)
+    // Screen-space frame stays fixed while the world camera rotates and zooms.
+    DrawRectangleLines(12, 12, 170, 42, white)
+    DrawCircle(32, 33, 8, orange)
+Fin
+Debut
+    fenetre = CreateWindow("A2D Camera2D", 800, 600)
+    Run()
+Fin

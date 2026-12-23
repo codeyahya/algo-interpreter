@@ -258,8 +258,9 @@ fn run(
         }
         let loaded = load_program_with_frameworks(entry_path, &frameworks).map_err(|d| vec![d])?;
         let program = &loaded.program;
-        let active_signatures =
+        let mut active_signatures =
             frameworks.active_signatures_for(Some(entry_path), &loaded.import_graph);
+        active_signatures.extend(algo::modules::native_signatures(&loaded.native_libraries));
         let mut diagnostics = analyze_with_native_signatures(program, &active_signatures);
         for diagnostic in &mut diagnostics {
             if let Some(file) = loaded.sources.get(diagnostic.span.source_id as usize) {

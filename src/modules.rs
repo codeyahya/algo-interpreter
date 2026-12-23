@@ -1,8 +1,10 @@
 use crate::ast::{ImportDeclaration, Program};
 use crate::diagnostics::Diagnostic;
 use crate::framework::{FrameworkEnvironment, VirtualModule};
+use crate::interpreter::NativeSignature;
 use crate::lexer::Lexer;
 use crate::parser::Parser;
+use crate::types::{DeclaredType, SimpleType};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,6 +22,13 @@ pub struct LoadedProgram {
     pub program: Program,
     pub sources: Vec<SourceFile>,
     pub import_graph: Vec<(PathBuf, PathBuf)>,
+    pub native_libraries: Vec<NativeLibrary>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NativeLibrary {
+    pub header: crate::algoxh::Header,
+    pub path: PathBuf,
 }
 
 #[derive(Debug, Clone)]
@@ -36,6 +45,7 @@ pub(crate) struct ImportedModulesResult {
     pub sources: Vec<SourceFile>,
     pub import_graph: Vec<(PathBuf, PathBuf)>,
     pub diagnostics: Vec<Diagnostic>,
+    pub native_libraries: Vec<NativeLibrary>,
 }
 
 struct Loader {
@@ -48,6 +58,7 @@ struct Loader {
     import_roots: Vec<PathBuf>,
     virtual_modules: HashMap<String, VirtualModule>,
     overrides: HashMap<PathBuf, String>,
+    native_libraries: Vec<NativeLibrary>,
 }
 
 impl Loader {
@@ -70,6 +81,7 @@ impl Loader {
             import_roots: import_roots.to_vec(),
             virtual_modules,
             overrides,
+            native_libraries: Vec::new(),
         }
     }
 
@@ -117,7 +129,7 @@ impl Loader {
                 let (declaration, importer) = import.expect("imported path has import site");
                 return Err(Diagnostic::import(
                     format!(
-                        "Imported path '{}' is a directory, expected an .algo file",
+                        "Imported path '{}' is a directory, expected an .algo or .algoxh file",
                         requested.display()
                     ),
                     declaration.span,
@@ -128,12 +140,15 @@ impl Loader {
                 && canonical
                     .extension()
                     .and_then(|extension| extension.to_str())
-                    .is_none_or(|extension| !extension.eq_ignore_ascii_case("algo"))
+                    .is_none_or(|extension| {
+                        !extension.eq_ignore_ascii_case("algo")
+                            && !extension.eq_ignore_ascii_case("algoxh")
+                    })
             {
                 let (declaration, importer) = import.expect("imported path has import site");
                 return Err(Diagnostic::import(
                     format!(
-                        "Imported path '{}' must have .algo extension",
+                        "Imported path '{}' must have .algo extension (or .algoxh for native declarations)",
                         requested.display()
                     ),
                     declaration.span,
@@ -194,6 +209,43 @@ impl Loader {
                 .with_filename(canonical.display().to_string()),
             })?
         };
+        if canonical
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("algoxh"))
+        {
+            if entry {
+                return Err(Diagnostic::import(
+                    "A native declaration file cannot be an Algo entry program",
+                    crate::lexer::Span::new(0, 0),
+                ));
+            }
+            let parsed = crate::algoxh::parse(&text);
+            if let Some(mut diagnostic) = parsed.diagnostics.into_iter().next() {
+                diagnostic.filename = Some(canonical.display().to_string());
+                return Err(diagnostic);
+            }
+            let id = next_source_id_offset + self.sources.len() as u32;
+            self.sources.push(SourceFile {
+                id,
+                path: canonical.clone(),
+                text,
+                is_virtual,
+            });
+            let native_program = native_type_program(&parsed.header);
+            self.native_libraries.push(NativeLibrary {
+                header: parsed.header,
+                path: canonical.clone(),
+            });
+            self.loaded.insert(canonical);
+            self.imported.push(native_program.clone());
+            self.imported_meta.push(ImportedModuleData {
+                program: native_program.clone(),
+                path: self.sources.last().unwrap().path.clone(),
+                is_virtual,
+                source_id: id,
+            });
+            return Ok(native_program);
+        }
         let id = next_source_id_offset + self.sources.len() as u32;
         self.sources.push(SourceFile {
             id,
@@ -277,6 +329,33 @@ impl Loader {
     }
 }
 
+fn empty_program() -> Program {
+    Program {
+        name: String::new(),
+        imports: Vec::new(),
+        constants: Vec::new(),
+        type_declarations: Vec::new(),
+        struct_declarations: Vec::new(),
+        variables: Vec::new(),
+        procedures: Vec::new(),
+        functions: Vec::new(),
+        statements: Vec::new(),
+    }
+}
+fn native_type_program(header: &crate::algoxh::Header) -> Program {
+    let mut p = empty_program();
+    for d in &header.declarations {
+        if let crate::algoxh::Declaration::Type(t) = d {
+            p.struct_declarations.push(crate::ast::StructDeclaration {
+                name: t.name.clone(),
+                fields: Vec::new(),
+                span: t.span,
+            });
+        }
+    }
+    p
+}
+
 fn scan_imports(tokens: &[crate::lexer::Token]) -> Vec<ImportDeclaration> {
     let mut index = 0;
     while tokens
@@ -339,10 +418,12 @@ pub fn load_program_with_import_roots(
     let entry = loader.load(path, true, None, 0)?;
     let mut merged = entry.clone();
     merge_imported_declarations(&mut merged, loader.imported);
+    install_native_types(&mut merged, &loader.native_libraries);
     Ok(LoadedProgram {
         program: merged,
         sources: loader.sources,
         import_graph: loader.import_graph,
+        native_libraries: loader.native_libraries,
     })
 }
 
@@ -360,10 +441,93 @@ pub fn load_program_with_frameworks(
     let entry = loader.load(path, true, None, 0)?;
     let mut merged = entry.clone();
     merge_imported_declarations(&mut merged, loader.imported);
+    install_native_types(&mut merged, &loader.native_libraries);
     Ok(LoadedProgram {
         program: merged,
         sources: loader.sources,
         import_graph: loader.import_graph,
+        native_libraries: loader.native_libraries,
+    })
+}
+
+pub fn native_signatures(libraries: &[NativeLibrary]) -> Vec<NativeSignature> {
+    libraries
+        .iter()
+        .flat_map(|library| {
+            library.header.declarations.iter().filter_map(|d| match d {
+                crate::algoxh::Declaration::Function(f) => Some(NativeSignature {
+                    name: f.name.clone(),
+                    parameters: f.parameters.iter().map(|p| native_type(&p.ty)).collect(),
+                    return_type: Some(native_type(&f.return_type)),
+                }),
+                crate::algoxh::Declaration::Procedure(p) => Some(NativeSignature {
+                    name: p.name.clone(),
+                    parameters: p.parameters.iter().map(|p| native_type(&p.ty)).collect(),
+                    return_type: None,
+                }),
+                _ => None,
+            })
+        })
+        .collect()
+}
+fn native_type(ty: &crate::algoxh::Type) -> DeclaredType {
+    match ty {
+        crate::algoxh::Type::String => DeclaredType::Simple(SimpleType::String),
+        crate::algoxh::Type::Int => DeclaredType::Simple(SimpleType::Integer),
+        crate::algoxh::Type::Float | crate::algoxh::Type::Double => {
+            DeclaredType::Simple(SimpleType::Real)
+        }
+        crate::algoxh::Type::Boolean => DeclaredType::Simple(SimpleType::Boolean),
+        crate::algoxh::Type::Character => DeclaredType::Simple(SimpleType::Character),
+        crate::algoxh::Type::Custom(name) => DeclaredType::Struct(name.clone()),
+    }
+}
+fn install_native_types(program: &mut Program, libraries: &[NativeLibrary]) {
+    for library in libraries {
+        for declaration in &library.header.declarations {
+            match declaration {
+                crate::algoxh::Declaration::Type(t) => {
+                    if !program
+                        .struct_declarations
+                        .iter()
+                        .any(|s| s.name.eq_ignore_ascii_case(&t.name))
+                    {
+                        program
+                            .struct_declarations
+                            .push(crate::ast::StructDeclaration {
+                                name: t.name.clone(),
+                                fields: Vec::new(),
+                                span: t.span,
+                            });
+                    }
+                }
+                crate::algoxh::Declaration::Constant(c) => {
+                    if let Some(value) = native_literal(&c.value) {
+                        if !program
+                            .constants
+                            .iter()
+                            .any(|existing| existing.name.eq_ignore_ascii_case(&c.name))
+                        {
+                            program.constants.push(crate::ast::ConstantDeclaration {
+                                name: c.name.clone(),
+                                value,
+                                span: c.span,
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+fn native_literal(value: &crate::algoxh::Literal) -> Option<crate::ast::Expression> {
+    Some(match value {
+        crate::algoxh::Literal::Integer(v) => crate::ast::Expression::Integer(*v),
+        crate::algoxh::Literal::Float(v) => crate::ast::Expression::Real(*v),
+        crate::algoxh::Literal::String(v) => crate::ast::Expression::String(v.clone()),
+        crate::algoxh::Literal::Character(v) => crate::ast::Expression::Character(*v),
+        crate::algoxh::Literal::Boolean(v) => crate::ast::Expression::Boolean(*v),
     })
 }
 
@@ -426,7 +590,7 @@ pub(crate) fn load_imported_modules(
                 }
             } else {
                 diagnostics.push(Diagnostic::import(
-                    "Importer requires a saved .algo file path",
+                    "Importer requires a saved .algo or .algoxh file path",
                     declaration.span,
                 ));
             }
@@ -436,6 +600,7 @@ pub(crate) fn load_imported_modules(
             sources: loader.sources,
             import_graph: loader.import_graph,
             diagnostics,
+            native_libraries: loader.native_libraries,
         };
     };
     let entry_canonical = fs::canonicalize(entry_path).unwrap_or_else(|_| entry_path.to_path_buf());
@@ -514,6 +679,7 @@ pub(crate) fn load_imported_modules(
         sources: loader.sources,
         import_graph: loader.import_graph,
         diagnostics,
+        native_libraries: loader.native_libraries,
     }
 }
 

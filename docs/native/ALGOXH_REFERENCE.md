@@ -1,6 +1,8 @@
 # `.algoxh` declaration reference
 
-`.algoxh` is an English, declaration-only file format for native library interfaces. It is parsed independently of ordinary French Algo source and does not load native code. This milestone exposes `algo_interpreter::algoxh::parse` and a typed AST; it does not connect declarations to imports, the runtime or the LSP.
+`.algoxh` is an English, declaration-only file format for native library interfaces. `Importer "Library.algoxh"` resolves it through normal importer-relative and configured import-root lookup. The loader parses the header, makes its native types available to Algo declarations, and exposes native function and procedure signatures to semantic analysis. Importing a declaration does not load Rust code.
+
+An embedding host registers implementations in the generic `NativeRegistry`, obtains imported signatures with `modules::native_signatures(&loaded.native_libraries)`, then calls `registry.for_signatures(...)`. This verifies that every imported declaration has a typed implementation with a matching signature and returns a registry scoped to imported declarations. Custom native values use the existing `Value::Struct` representation with the declared type name; native implementations validate resource identity and internal fields.
 
 ## Grammar (EBNF)
 

@@ -1,0 +1,58 @@
+Importer "A2D.algoxh"
+
+Algorithme KeyboardAndMouse
+Variables
+    fenetre: Window
+    background: Color
+    foreground: Color
+    keyHeld: booleen
+    keyPressed: booleen
+    keyReleased: booleen
+    mouseDown: booleen
+    mousePressed: booleen
+    mouseX: reel
+    mouseY: reel
+    wheel: reel
+    typedCharacter: entier
+    queuedKey: entier
+Procedure Init()
+Debut
+    background = CreateColor(24, 30, 45, 255)
+    foreground = CreateColor(90, 210, 150, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    keyHeld = IsKeyDown(KeySpace)
+    keyPressed = IsKeyPressed(KeySpace)
+    keyReleased = IsKeyReleased(KeySpace)
+    mouseDown = IsMouseButtonDown(MouseLeft)
+    mousePressed = IsMouseButtonPressed(MouseLeft)
+    mouseX = GetMouseX()
+    mouseY = GetMouseY()
+    wheel = GetMouseWheelMove()
+    typedCharacter = GetCharPressed()
+    queuedKey = GetKeyPressed()
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    Si keyHeld Alors
+        DrawRectangle(80, 80, 220, 100, foreground)
+    FinSi
+    Si keyPressed Alors
+        DrawCircle(360, 130, 30, foreground)
+    FinSi
+    Si keyReleased Alors
+        DrawCircle(430, 130, 30, foreground)
+    FinSi
+    Si mouseDown Alors
+        DrawRectangle(80, 230, 120, 80, foreground)
+    FinSi
+    Si mousePressed Alors
+        DrawCircle(mouseX, mouseY, 18, foreground)
+    FinSi
+Fin
+Debut
+    fenetre = CreateWindow("A2D Keyboard and Mouse", 800, 600)
+    Run()
+Fin

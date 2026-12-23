@@ -1,0 +1,27 @@
+Importer "A2D.algoxh"
+
+Algorithme HelloWindow
+Variables
+    fenetre: Window
+    fond: Color
+    rouge: Color
+    blanc: Color
+Procedure Init()
+Debut
+    fond = CreateColor(24, 30, 45, 255)
+    rouge = CreateColor(230, 70, 80, 255)
+    blanc = CreateColor(245, 245, 245, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(fond)
+    DrawRectangle(100, 100, 240, 140, rouge)
+    DrawCircle(500, 260, 75, blanc)
+Fin
+Debut
+    fenetre = CreateWindow("A2D Hello Window", 800, 600)
+    Run()
+Fin

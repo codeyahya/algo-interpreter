@@ -10,7 +10,7 @@ program       = newline*, "Algorithme", identifier, newline*, { import_decl, new
                 [variables_section], { procedure | function }, [ "Debut", { statement }, "Fin", newline* ], EOF ; (* if Debut is omitted, at least one declaration is required *)
 module        = newline*, [ "Algorithme", identifier, newline* ], { import_decl, newline* }, [constants_section], [types_section], [constants_section],
                 [variables_section], { procedure | function }, ["Debut", { statement }, "Fin"], EOF ;
-import_decl   = "Importer", quoted_string ;
+import_decl   = "Importer", quoted_string ; (* .algo source module or .algoxh native library declaration *)
 types_section = "Types", newline*, { struct_decl, newline* | array_type_decl, newline* } ;
 constants_section = "Constantes", newline+, { identifier, "=", expression, newline+ } ;
 variables_section = "Variables", newline*, { variable_decl, newline* } ;
@@ -80,7 +80,7 @@ arguments     = expression, { ",", expression } ;
 
 - Identifiers start with a Unicode alphabetic character or `_`, and continue with Unicode alphanumeric characters, `_`, or apostrophe. Variable case is significant.
 - The lexer reserves these case-insensitive keyword tokens: `Algorithme`, `Types`, `Variables`, `Debut`, `Fin`, `Si`, `Alors`, `Sinon`, `FinSi`, `Pour`, `Faire`, `FinPour`, `TantQue`, `FinTantQue`, `Repeter`, `Jusqua`, `Jusqu'a`, `Ecrire`, `Lire`, `vrai`, `faux`, `div`, `mod`, `et`, `ou`, `non`, the five simple type names, `Fichier`, `Binaire`, `Struct`, `FinStruct`, `Ouvrir`, `Fermer`, `EOF`, `Lire_ligne`, `Procedure`, `Fonction`, `FinProcedure`, `FinFonction`, and `var`. Contextual words such as `de`, `a`, and `texte` are matched case-insensitively by the parser but lex as identifiers; their legality depends on position.
-- Additional reserved keywords are `Importer`, `Constantes`, `Selon`, `FinSelon`, `Essayer`, `Attraper`, `Finalement`, and `FinEssayer`. Imports require quoted paths.
+- Additional reserved keywords are `Importer`, `Constantes`, `Selon`, `FinSelon`, `Essayer`, `Attraper`, `Finalement`, and `FinEssayer`. Imports require quoted `.algo` or `.algoxh` paths and may precede the `Algorithme` header or follow its name.
 - Integer digits are ASCII decimal. A decimal point not followed by another dot forms a real literal. Exponents are not lexed.
 - Single and double quoted literals are supported; escapes include `\n`, `\t`, `\\`, `\'`, and `\"`. Unknown escapes lose the slash and keep the escaped character.
 - `//` and `#` start comments outside literals. `#` remains an inequality token where the lexer recognizes it as an expression operator; comment use is supported at statement boundaries.

@@ -532,6 +532,43 @@ impl NativeRegistry {
         signatures
     }
 
+    /// Return an import-scoped registry after confirming that every declared native has a
+    /// registered implementation with the same signature. Unimported natives are excluded.
+    pub fn for_signatures(&self, declared: &[NativeSignature]) -> Result<Self, String> {
+        let mut filtered = Self::new();
+        for signature in declared {
+            let key = signature.name.to_ascii_lowercase();
+            if !self.functions.contains_key(&key) {
+                return Err(format!(
+                    "Native declaration '{}' has no registered implementation",
+                    signature.name
+                ));
+            }
+            let implementation = self.signatures.get(&key).ok_or_else(|| {
+                format!(
+                    "Native implementation '{}' has no typed signature",
+                    signature.name
+                )
+            })?;
+            if implementation != signature {
+                return Err(format!(
+                    "Native signature mismatch for '{}': declaration {:?}, implementation {:?}",
+                    signature.name, signature, implementation
+                ));
+            }
+            filtered
+                .functions
+                .insert(key.clone(), self.functions[&key].clone());
+            filtered
+                .signatures
+                .insert(key.clone(), implementation.clone());
+            if let Some(meta) = self.docs.get(&key) {
+                filtered.docs.insert(key, meta.clone());
+            }
+        }
+        Ok(filtered)
+    }
+
     /// Build a versioned, deterministic manifest directly from this registry's typed registrations.
     pub fn manifest(
         &self,
@@ -578,6 +615,16 @@ pub(crate) enum NativeCallbackAction<'a> {
     Invoke {
         function: &'a str,
         arguments: &'a [Value],
+        span: Span,
+    },
+    InvokeProcedure {
+        procedure: &'a str,
+        arguments: &'a [Value],
+        span: Span,
+    },
+    ValidateProcedure {
+        procedure: &'a str,
+        parameters: &'a [DeclaredType],
         span: Span,
     },
     Validate {
@@ -657,6 +704,41 @@ impl<'a> NativeContext<'a> {
                 function,
                 parameters,
                 return_type,
+                span,
+            },
+            self.io,
+        )
+        .map(|_| ())
+    }
+
+    /// Invoke an Algo procedure using owned native values on the current interpreter thread.
+    pub fn invoke_procedure_callback(
+        &mut self,
+        procedure: &str,
+        arguments: &[Value],
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        (self.callback)(
+            NativeCallbackAction::InvokeProcedure {
+                procedure,
+                arguments,
+                span,
+            },
+            self.io,
+        )
+        .map(|_| ())
+    }
+    /// Validate an Algo procedure callback signature without invoking it.
+    pub fn validate_procedure_callback(
+        &mut self,
+        procedure: &str,
+        parameters: &[DeclaredType],
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        (self.callback)(
+            NativeCallbackAction::ValidateProcedure {
+                procedure,
+                parameters,
                 span,
             },
             self.io,

@@ -760,6 +760,42 @@ Fin
 }
 
 #[test]
+fn native_host_can_validate_and_repeat_algo_procedure_callbacks() {
+    let source = "Algorithme Lifecycle\nVariables\n    n: entier\nProcedure Init()\nDebut\n    n = 10\nFin\nProcedure Update(dt: reel)\nDebut\n    n = n + 1\nFin\nProcedure Draw()\nDebut\n    Ecrire(n)\nFin\nDebut\n    Run()\nFin\n";
+    let program = algo::parse_source(source).unwrap();
+    let mut registry = algo::NativeRegistry::new();
+    registry
+        .register_typed("Run", vec![], None, |context, _, span| {
+            use algo::types::{DeclaredType, SimpleType};
+            context.validate_procedure_callback("Init", &[], span)?;
+            context.validate_procedure_callback(
+                "Update",
+                &[DeclaredType::Simple(SimpleType::Real)],
+                span,
+            )?;
+            context.validate_procedure_callback("Draw", &[], span)?;
+            context.invoke_procedure_callback("Init", &[], span)?;
+            context.invoke_procedure_callback(
+                "Update",
+                &[algo::interpreter::Value::Real(0.25)],
+                span,
+            )?;
+            context.invoke_procedure_callback(
+                "Update",
+                &[algo::interpreter::Value::Real(0.25)],
+                span,
+            )?;
+            context.invoke_procedure_callback("Draw", &[], span)?;
+            Ok(algo::interpreter::Value::Boolean(true))
+        })
+        .unwrap();
+    let mut out = ExecutionOutput::default();
+    algo::execute_with_native_registry(&program, &mut out, std::path::Path::new("."), &registry)
+        .unwrap();
+    assert_eq!(out.lines, ["12"]);
+}
+
+#[test]
 fn native_signature_metadata_enables_static_type_checking() {
     let program =
         algo::parse_source("Algorithme NativeTypes\nDebut\nEcrire(NativeDouble(2))\nFin").unwrap();

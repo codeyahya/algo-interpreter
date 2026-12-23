@@ -1,0 +1,158 @@
+library A2D
+type Vector2
+type Window
+type Color
+type Camera2D
+const KeyA: int = 65
+const KeyB: int = 66
+const KeyC: int = 67
+const KeyD: int = 68
+const KeyE: int = 69
+const KeyF: int = 70
+const KeyG: int = 71
+const KeyH: int = 72
+const KeyI: int = 73
+const KeyJ: int = 74
+const KeyK: int = 75
+const KeyL: int = 76
+const KeyM: int = 77
+const KeyN: int = 78
+const KeyO: int = 79
+const KeyP: int = 80
+const KeyQ: int = 81
+const KeyR: int = 82
+const KeyS: int = 83
+const KeyT: int = 84
+const KeyU: int = 85
+const KeyV: int = 86
+const KeyW: int = 87
+const KeyX: int = 88
+const KeyY: int = 89
+const KeyZ: int = 90
+const Key0: int = 48
+const Key1: int = 49
+const Key2: int = 50
+const Key3: int = 51
+const Key4: int = 52
+const Key5: int = 53
+const Key6: int = 54
+const Key7: int = 55
+const Key8: int = 56
+const Key9: int = 57
+const KeySpace: int = 32
+const KeyEscape: int = 256
+const KeyEnter: int = 257
+const KeyTab: int = 258
+const KeyBackspace: int = 259
+const KeyLeft: int = 260
+const KeyRight: int = 261
+const KeyUp: int = 262
+const KeyDown: int = 263
+const KeyShift: int = 264
+const KeyControl: int = 265
+const KeyAlt: int = 266
+const KeyF1: int = 280
+const KeyF2: int = 281
+const KeyF3: int = 282
+const KeyF4: int = 283
+const KeyF5: int = 284
+const KeyF6: int = 285
+const KeyF7: int = 286
+const KeyF8: int = 287
+const KeyF9: int = 288
+const KeyF10: int = 289
+const KeyF11: int = 290
+const KeyF12: int = 291
+const KeyInsert: int = 292
+const KeyDelete: int = 293
+const KeyHome: int = 294
+const KeyEnd: int = 295
+const KeyPageUp: int = 296
+const KeyPageDown: int = 297
+const KeyCapsLock: int = 298
+const MouseLeft: int = 0
+const MouseRight: int = 1
+const MouseMiddle: int = 2
+const MouseBack: int = 3
+const MouseForward: int = 4
+const CursorDefault: int = 0
+const CursorPointer: int = 1
+const CursorText: int = 2
+const CursorCrosshair: int = 3
+const CursorGrab: int = 4
+const CursorResizeHorizontal: int = 5
+const CursorResizeVertical: int = 6
+const BlendAlpha: int = 0
+const BlendAdditive: int = 1
+const BlendOpaque: int = 2
+function CreateVector(x: float, y: float): Vector2
+function VectorLength(vector: Vector2): double
+function CreateWindow(title: string, width: int, height: int): Window
+function CreateColor(r: int, g: int, b: int, a: int): Color
+procedure ClearBackground(color: Color)
+procedure DrawRectangle(x: float, y: float, width: float, height: float, color: Color)
+procedure DrawCircle(x: float, y: float, radius: float, color: Color)
+/// Draw a one logical pixel square.
+procedure DrawPixel(x: float, y: float, color: Color)
+procedure DrawPoint(x: float, y: float, color: Color)
+procedure DrawLine(x1: float, y1: float, x2: float, y2: float, color: Color)
+procedure DrawLineEx(start: Vector2, end: Vector2, thickness: float, color: Color)
+procedure DrawRectangleLines(x: float, y: float, width: float, height: float, color: Color)
+procedure DrawRectangleRounded(x: float, y: float, width: float, height: float, radius: float, color: Color)
+procedure DrawRectangleGradientV(x: float, y: float, width: float, height: float, top: Color, bottom: Color)
+procedure DrawRectangleGradientH(x: float, y: float, width: float, height: float, left: Color, right: Color)
+procedure DrawRectangleGradientEx(x: float, y: float, width: float, height: float, topLeft: Color, topRight: Color, bottomRight: Color, bottomLeft: Color)
+procedure DrawCircleLines(x: float, y: float, radius: float, color: Color)
+procedure DrawEllipse(x: float, y: float, radiusX: float, radiusY: float, color: Color)
+procedure DrawEllipseLines(x: float, y: float, radiusX: float, radiusY: float, color: Color)
+procedure DrawCircleGradient(x: float, y: float, radius: float, center: Color, edge: Color)
+procedure DrawTriangle(a: Vector2, b: Vector2, c: Vector2, color: Color)
+procedure DrawTriangleLines(a: Vector2, b: Vector2, c: Vector2, color: Color)
+/// Points use x,y;x,y;... coordinates. Polygons must be simple and non-self-intersecting.
+procedure DrawPolygon(points: string, color: Color)
+/// Points use x,y;x,y;... coordinates. The path stays open.
+procedure DrawPolyline(points: string, thickness: float, color: Color)
+procedure SetBlendMode(mode: int)
+procedure SetLineWidth(thickness: float)
+procedure BeginScissorMode(x: float, y: float, width: float, height: float)
+procedure EndScissorMode()
+procedure SetScissor(x: float, y: float, width: float, height: float)
+function Fade(color: Color, alpha: float): Color
+function ColorAlpha(color: Color, alpha: float): Color
+function ColorLerp(start: Color, end: Color, amount: float): Color
+function ColorTint(color: Color, tint: Color): Color
+function ColorBrightness(color: Color, amount: float): Color
+function ColorInvert(color: Color): Color
+/// Values use logical screen coordinates. Positive rotation is clockwise for the camera.
+function CreateCamera2D(target: Vector2, offset: Vector2, rotation: float, zoom: float): Camera2D
+/// Camera setters return the updated value; assign it back to retain the change.
+function SetCameraTarget(camera: Camera2D, target: Vector2): Camera2D
+function SetCameraOffset(camera: Camera2D, offset: Vector2): Camera2D
+function SetCameraRotation(camera: Camera2D, rotation: float): Camera2D
+function SetCameraZoom(camera: Camera2D, zoom: float): Camera2D
+/// Drawing between these calls is transformed to screen space. Scissors stay screen-space.
+procedure BeginCamera2D(camera: Camera2D)
+procedure EndCamera2D()
+function GetScreenToWorld(camera: Camera2D, position: Vector2): Vector2
+function GetWorldToScreen(camera: Camera2D, position: Vector2): Vector2
+function GetVectorX(vector: Vector2): float
+function GetVectorY(vector: Vector2): float
+procedure Run()
+function IsKeyDown(key: int): boolean
+function IsKeyPressed(key: int): boolean
+function IsKeyReleased(key: int): boolean
+function GetKeyPressed(): int
+function GetCharPressed(): int
+function IsMouseButtonDown(button: int): boolean
+function IsMouseButtonPressed(button: int): boolean
+function IsMouseButtonReleased(button: int): boolean
+function GetMousePosition(): Vector2
+function GetMouseX(): float
+function GetMouseY(): float
+procedure SetMousePosition(x: float, y: float)
+function GetMouseWheelMove(): float
+procedure SetMouseCursor(cursor: int)
+procedure ShowCursor()
+procedure HideCursor()
+function IsCursorHidden(): boolean
+function IsCursorOnScreen(): boolean

@@ -371,6 +371,26 @@ impl Parser {
 
     fn parse_file(&mut self, allow_fragment: bool) -> Result<Program, Diagnostic> {
         self.skip_newlines();
+        let mut imports = Vec::new();
+        while self.keyword("Importer") {
+            let start = self.index;
+            let span = self.advance().span;
+            if !self.check(TokenKind::String) {
+                let d = Diagnostic::parser(
+                    "Importer requires a quoted .algo or .algoxh path",
+                    self.current().span,
+                );
+                if !self.recovering {
+                    return Err(d);
+                }
+                self.diagnostics.push(d);
+                self.recover_line_after(start);
+                continue;
+            }
+            let path = self.advance().text.clone();
+            imports.push(ImportDeclaration { path, span });
+            self.skip_newlines();
+        }
         let has_header = self.keyword("Algorithme");
         let name = if has_header {
             self.advance();
@@ -404,13 +424,12 @@ impl Parser {
         };
 
         self.skip_newlines();
-        let mut imports = Vec::new();
         while self.keyword("Importer") {
             let start = self.index;
             let span = self.advance().span;
             if !self.check(TokenKind::String) {
                 let diagnostic = Diagnostic::parser(
-                    "Importer requires a quoted .algo path",
+                    "Importer requires a quoted .algo or .algoxh path",
                     self.current().span,
                 );
                 if !self.recovering {

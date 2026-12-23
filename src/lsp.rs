@@ -258,10 +258,11 @@ fn resolve_document_context(
         &frameworks,
     );
     let active_natives = frameworks.active_entries_for(file_path.as_deref(), &loaded.import_graph);
-    let active_signatures: Vec<_> = active_natives
+    let mut active_signatures: Vec<_> = active_natives
         .iter()
         .map(|entry| entry.signature.clone())
         .collect();
+    active_signatures.extend(modules::native_signatures(&loaded.native_libraries));
     let imported_programs: Vec<_> = loaded
         .imported
         .iter()

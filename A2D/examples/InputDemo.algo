@@ -1,0 +1,54 @@
+Importer "A2D.algoxh"
+
+Algorithme InputDemo
+Variables
+    fenetre: Window
+    background: Color
+    normalColor: Color
+    activeColor: Color
+    objectX: reel
+    objectY: reel
+    mouseX: reel
+    mouseY: reel
+    currentColor: Color
+Procedure Init()
+Debut
+    background = CreateColor(22, 27, 40, 255)
+    normalColor = CreateColor(80, 160, 240, 255)
+    activeColor = CreateColor(240, 100, 80, 255)
+    objectX = 360
+    objectY = 260
+    currentColor = normalColor
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyDown(KeyLeft) Alors
+        objectX = objectX - 220 * deltaTime
+    FinSi
+    Si IsKeyDown(KeyRight) Alors
+        objectX = objectX + 220 * deltaTime
+    FinSi
+    Si IsKeyDown(KeyUp) Alors
+        objectY = objectY - 220 * deltaTime
+    FinSi
+    Si IsKeyDown(KeyDown) Alors
+        objectY = objectY + 220 * deltaTime
+    FinSi
+    Si IsMouseButtonDown(MouseLeft) Alors
+        currentColor = activeColor
+    Sinon
+        currentColor = normalColor
+    FinSi
+    mouseX = GetMouseX()
+    mouseY = GetMouseY()
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangle(objectX, objectY, 90, 90, currentColor)
+    DrawCircle(mouseX, mouseY, 8, activeColor)
+Fin
+Debut
+    fenetre = CreateWindow("A2D Input Demo", 800, 600)
+    Run()
+Fin

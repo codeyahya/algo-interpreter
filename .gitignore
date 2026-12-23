@@ -7,7 +7,9 @@ code_examples/README.md
 tests/
 notes.txt
 
+
 aserve/target/
+A2D/target/
 
 # Environment and secrets
 .env

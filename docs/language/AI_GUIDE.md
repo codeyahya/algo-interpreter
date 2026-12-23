@@ -24,7 +24,7 @@ Algo is its own French-style programming language with a Rust lexer, parser, sem
 - Use procedures for actions without a value and functions when an expression result is required.
 - Use the existing file subsystem for local text or typed binary persistence.
 - Use built-ins for supported math, strings, characters, and arrays.
-- Use `Importer "path.algo"` for source modules. Relative paths are relative to the importing file; imports must appear before declarations.
+- Use `Importer "path.algo"` for source modules and `Importer "Library.algoxh"` for native declarations. Paths resolve relative to the importing file, then configured import roots. Imports may appear before `Algorithme` or immediately after its name, and must precede declarations.
 - Do not invent package APIs, classes, GUI, networking, database, graphics, audio, or framework APIs. They are outside the implemented language/runtime.
 
 ## D. Common unsupported syntax and replacements

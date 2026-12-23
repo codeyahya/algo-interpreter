@@ -902,6 +902,12 @@ fn invoke_native(
                 arguments,
                 span,
             } => call_function_values(function, arguments, span, runtime, callback_io),
+            NativeCallbackAction::InvokeProcedure {
+                procedure,
+                arguments,
+                span,
+            } => call_procedure_values(procedure, arguments, runtime, callback_io, span)
+                .map(|()| Value::Boolean(true)),
             NativeCallbackAction::Validate {
                 function,
                 parameters,
@@ -911,9 +917,127 @@ fn invoke_native(
                 validate_callback_signature(function, parameters, return_type, span, runtime)?;
                 Ok(Value::Integer(0))
             }
+            NativeCallbackAction::ValidateProcedure {
+                procedure,
+                parameters,
+                span,
+            } => {
+                validate_procedure_callback_signature(procedure, parameters, span, runtime)?;
+                Ok(Value::Boolean(true))
+            }
         };
     let mut context = NativeContext::new(io, &working_directory, &mut callback);
     function(&mut context, arguments, span)
+}
+
+fn validate_procedure_callback_signature(
+    name: &str,
+    expected: &[DeclaredType],
+    span: crate::lexer::Span,
+    runtime: &Runtime,
+) -> Result<(), Diagnostic> {
+    if runtime.functions.contains_key(name) {
+        return Err(Diagnostic::runtime(
+            format!("Function '{}' cannot be used as a callback procedure", name),
+            span,
+        ));
+    }
+    let procedure = runtime.procedures.get(name).ok_or_else(|| {
+        Diagnostic::runtime(format!("Undefined callback procedure '{}'", name), span)
+    })?;
+    if procedure.parameters.len() != expected.len() {
+        return Err(Diagnostic::runtime(
+            format!(
+                "Callback procedure '{}' expects {} parameter(s), but has {}",
+                name,
+                expected.len(),
+                procedure.parameters.len()
+            ),
+            span,
+        ));
+    }
+    for (parameter, expected) in procedure.parameters.iter().zip(expected) {
+        if parameter.by_reference {
+            return Err(Diagnostic::runtime(
+                format!("Callback procedure '{}' cannot have var parameters", name),
+                parameter.span,
+            ));
+        }
+        if &parameter.type_name != expected {
+            return Err(Diagnostic::type_error(
+                format!(
+                    "Callback procedure '{}' parameter '{}' has an incompatible type",
+                    name, parameter.name
+                ),
+                parameter.span,
+            ));
+        }
+    }
+    Ok(())
+}
+fn call_procedure_values(
+    name: &str,
+    arguments: &[Value],
+    runtime: &mut Runtime,
+    io: &mut dyn IOHandler,
+    span: crate::lexer::Span,
+) -> Result<(), Diagnostic> {
+    if runtime.recursion_depth >= MAX_RECURSION_DEPTH {
+        return Err(Diagnostic::runtime(
+            "Maximum recursion depth exceeded",
+            span,
+        ));
+    }
+    let procedure = runtime.procedures.get(name).cloned().ok_or_else(|| {
+        Diagnostic::runtime(format!("Undefined callback procedure '{}'", name), span)
+    })?;
+    if procedure.parameters.len() != arguments.len() {
+        return Err(Diagnostic::runtime(
+            format!(
+                "Procedure '{}' expects {} arguments, but {} were provided",
+                name,
+                procedure.parameters.len(),
+                arguments.len()
+            ),
+            span,
+        ));
+    }
+    if procedure.parameters.iter().any(|p| p.by_reference) {
+        return Err(Diagnostic::runtime(
+            "Native procedure callbacks cannot supply var parameters",
+            span,
+        ));
+    }
+    for (parameter, value) in procedure.parameters.iter().zip(arguments) {
+        if !declared_value_matches(&parameter.type_name, value) {
+            return Err(Diagnostic::type_error(
+                format!(
+                    "Argument for callback parameter '{}' has incompatible type",
+                    parameter.name
+                ),
+                span,
+            ));
+        }
+    }
+    runtime.recursion_depth += 1;
+    runtime.environment.enter_scope();
+    for (parameter, value) in procedure.parameters.iter().zip(arguments) {
+        runtime
+            .environment
+            .declare(&parameter.name, parameter.type_name.clone());
+        runtime
+            .environment
+            .assign(&parameter.name, value.clone(), span)?;
+    }
+    for declaration in &procedure.local_variables {
+        for name in &declaration.names {
+            runtime.declare_initialized(&name.name, declaration.type_name.clone(), name.span);
+        }
+    }
+    let result = execute_block(&procedure.body, runtime, io);
+    runtime.environment.leave_scope();
+    runtime.recursion_depth -= 1;
+    result
 }
 
 fn validate_callback_signature(

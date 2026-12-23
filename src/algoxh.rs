@@ -305,7 +305,7 @@ impl P {
                         }
                         self.header.declarations.push(Declaration::Type(Named {
                             name: n.s,
-                            span: Span::new(kw.span.start, n.span.end),
+                            span: Span::new(n.span.start, n.span.end),
                             documentation: docs_text(documentation),
                         }))
                     }
@@ -348,8 +348,9 @@ impl P {
             _ => Type::Custom(t.s),
         })
     }
-    fn constant(&mut self, documentation: Option<String>, start: usize) {
+    fn constant(&mut self, documentation: Option<String>, _start: usize) {
         let Some(n) = self.name() else { return };
+        let name_start = n.span.start;
         if !self.eat(":") {
             self.err("Expected ':' and constant type");
             return;
@@ -392,15 +393,26 @@ impl P {
         }
         if let Some(value) = val {
             let end = self.t[self.i.saturating_sub(1)].span.end;
-            self.header
-                .declarations
-                .push(Declaration::Constant(Constant {
-                    name: n.s,
-                    span: Span::new(start, end),
-                    documentation,
-                    ty,
-                    value,
-                }))
+            let compatible = literal_matches_type(&ty, &value);
+            if !compatible {
+                self.diagnostics.push(
+                    Diagnostic::semantic(
+                        format!("Initializer does not match constant type for '{}'", n.s),
+                        Span::new(name_start, end),
+                    )
+                    .with_code("ALGOXH-V008"),
+                );
+            } else {
+                self.header
+                    .declarations
+                    .push(Declaration::Constant(Constant {
+                        name: n.s,
+                        span: Span::new(name_start, end),
+                        documentation,
+                        ty,
+                        value,
+                    }))
+            }
         } else {
             self.diagnostics.push(
                 Diagnostic::parser("Expected literal constant initializer", t.span)
@@ -452,6 +464,19 @@ impl P {
                 span: n.span,
                 ty,
             });
+            if self.cur().kind == K::Newline {
+                let mut j = self.i;
+                while self.t[j].kind == K::Newline {
+                    j += 1
+                }
+                if matches!(
+                    self.t[j].s.to_ascii_lowercase().as_str(),
+                    "function" | "procedure" | "type" | "const" | "library"
+                ) {
+                    self.err("Missing ')' before next declaration");
+                    return None;
+                }
+            }
             self.skip();
             if self.eat(",") {
                 self.skip()
@@ -462,8 +487,9 @@ impl P {
         }
         Some(v)
     }
-    fn function(&mut self, documentation: Option<String>, start: usize) {
+    fn function(&mut self, documentation: Option<String>, _start: usize) {
         let Some(n) = self.name() else { return };
+        let name_start = n.span.start;
         let Some(parameters) = self.params() else {
             return;
         };
@@ -486,15 +512,16 @@ impl P {
                 .declarations
                 .push(Declaration::Function(Function {
                     name: n.s,
-                    span: Span::new(start, end),
+                    span: Span::new(name_start, end),
                     documentation,
                     parameters,
                     return_type,
                 }))
         }
     }
-    fn procedure(&mut self, documentation: Option<String>, start: usize) {
+    fn procedure(&mut self, documentation: Option<String>, _start: usize) {
         let Some(n) = self.name() else { return };
+        let name_start = n.span.start;
         if let Some(parameters) = self.params() {
             if self.eat(":") {
                 let span = self.cur().span;
@@ -509,7 +536,7 @@ impl P {
                 .declarations
                 .push(Declaration::Procedure(Procedure {
                     name: n.s,
-                    span: Span::new(start, self.t[self.i.saturating_sub(1)].span.end),
+                    span: Span::new(name_start, self.t[self.i.saturating_sub(1)].span.end),
                     documentation,
                     parameters,
                 }))
@@ -524,6 +551,17 @@ impl P {
         self.recover();
         self.skip()
     }
+}
+fn literal_matches_type(ty: &Type, value: &Literal) -> bool {
+    matches!(
+        (ty, value),
+        (Type::String, Literal::String(_))
+            | (Type::Int, Literal::Integer(_))
+            | (Type::Float, Literal::Float(_))
+            | (Type::Double, Literal::Float(_))
+            | (Type::Boolean, Literal::Boolean(_))
+            | (Type::Character, Literal::Character(_))
+    )
 }
 fn docs_text(lines: Vec<String>) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
@@ -593,15 +631,7 @@ fn validate(h: &Header, ds: &mut Vec<Diagnostic>) {
             }
         }
         if let Declaration::Constant(c) = d {
-            let compatible = matches!(
-                (&c.ty, &c.value),
-                (Type::String, Literal::String(_))
-                    | (Type::Int, Literal::Integer(_))
-                    | (Type::Float, Literal::Float(_))
-                    | (Type::Double, Literal::Float(_))
-                    | (Type::Boolean, Literal::Boolean(_))
-                    | (Type::Character, Literal::Character(_))
-            );
+            let compatible = literal_matches_type(&c.ty, &c.value);
             if !compatible {
                 ds.push(
                     Diagnostic::semantic(
@@ -1006,11 +1036,30 @@ mod tests {
                 Declaration::Function(x) => &x.name,
                 Declaration::Procedure(x) => &x.name,
             };
+            let keyword = match d {
+                Declaration::Type(_) => "type",
+                Declaration::Constant(_) => "const",
+                Declaration::Function(_) => "function",
+                Declaration::Procedure(_) => "procedure",
+            };
             let expected = source
-                .find(&format!("{name}:"))
-                .or_else(|| source.find(&format!("{name} ")))
+                .lines()
+                .scan(0usize, |offset, line| {
+                    let current = *offset;
+                    *offset += line.len() + 1;
+                    Some((current, line))
+                })
+                .find_map(|(offset, line)| {
+                    let trimmed = line.trim_start();
+                    let indent = line.len() - trimmed.len();
+                    trimmed
+                        .strip_prefix(keyword)
+                        .and_then(|rest| rest.strip_prefix(' '))
+                        .filter(|rest| rest.starts_with(name))
+                        .map(|_| offset + indent + keyword.len() + 1)
+                })
                 .unwrap();
-            assert_eq!(sp.start, expected, "{name}");
+            assert_eq!(sp.start, expected, "declaration span begins at name {name}");
             assert!(sp.end <= source.len() && sp.start < sp.end);
             assert!(sp.start >= last);
             last = sp.start;

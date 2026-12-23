@@ -1,0 +1,28 @@
+Importer "A2D.algoxh"
+
+Algorithme MovingRectangle
+Variables
+    fenetre: Window
+    rouge: Color
+    positionX: reel
+Procedure Init()
+Debut
+    rouge = CreateColor(220, 70, 60, 255)
+    positionX = 0
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    positionX = positionX + 90 * deltaTime
+    Si positionX > 700 Alors
+        positionX = 0
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(20, 24, 34, 255))
+    DrawRectangle(positionX, 220, 80, 80, rouge)
+Fin
+Debut
+    fenetre = CreateWindow("Moving Rectangle", 800, 600)
+    Run()
+Fin

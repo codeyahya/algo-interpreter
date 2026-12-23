@@ -1,0 +1,71 @@
+Importer "A2D.algoxh"
+
+Algorithme DrawingPlayground
+Variables
+    fenetre: Window
+    background: Color
+    colorA: Color
+    colorB: Color
+    shapeColor: Color
+    x: reel
+    y: reel
+    alpha: reel
+    dt: reel
+Procedure Init()
+Debut
+    background = CreateColor(18, 24, 38, 255)
+    colorA = CreateColor(50, 150, 245, 255)
+    colorB = CreateColor(245, 95, 75, 255)
+    shapeColor = colorA
+    x = 360
+    y = 240
+    alpha = 0.55
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    dt = deltaTime
+    Si IsKeyDown(KeyLeft) Alors
+        x = x - 240 * dt
+    FinSi
+    Si IsKeyDown(KeyRight) Alors
+        x = x + 240 * dt
+    FinSi
+    Si IsKeyDown(KeyUp) Alors
+        y = y - 240 * dt
+    FinSi
+    Si IsKeyDown(KeyDown) Alors
+        y = y + 240 * dt
+    FinSi
+    Si IsMouseButtonDown(MouseLeft) Alors
+        shapeColor = colorB
+    Sinon
+        shapeColor = colorA
+    FinSi
+    Si IsMouseButtonPressed(MouseRight) Alors
+        alpha = alpha + 0.1
+        Si alpha > 0.9 Alors
+            alpha = 0.3
+        FinSi
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangleGradientH(0, 0, 800, 600, CreateColor(30, 42, 65, 255), background)
+    DrawRectangle(80, 90, 620, 390, ColorAlpha(colorA, 0.2))
+    BeginScissorMode(100, 120, 580, 315)
+        DrawCircle(390, 280, 210, ColorAlpha(colorB, 0.35))
+        DrawRectangleRounded(x, y, 100, 80, 18, ColorAlpha(shapeColor, alpha))
+        DrawTriangle(CreateVector(x + 50, y - 45), CreateVector(x + 25, y), CreateVector(x + 75, y), colorB)
+        DrawPolyline("130,150;220,210;300,160;380,230;460,170;560,220", 4, CreateColor(245, 245, 250, 220))
+    EndScissorMode()
+    DrawRectangleLines(100, 120, 580, 315, CreateColor(235, 240, 250, 255))
+    SetBlendMode(BlendAdditive)
+    DrawCircle(710, 120, 26, ColorAlpha(colorB, 0.5))
+    SetBlendMode(BlendAlpha)
+    DrawCircleLines(GetMouseX(), GetMouseY(), 14, CreateColor(255, 230, 115, 255))
+Fin
+Debut
+    fenetre = CreateWindow("A2D Drawing Playground", 800, 600)
+    Run()
+Fin

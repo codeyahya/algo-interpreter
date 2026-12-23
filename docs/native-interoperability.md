@@ -66,7 +66,8 @@ Algo runtime and invoke callbacks there. Algo execution itself is synchronous; t
 add async syntax, suspend an Algo call, or make interpreter state safe for shared-thread access.
 
 The standalone CLI does not load native extensions. Hosts can use `register_typed` to expose a
-`NativeSignature`, then pass `registry.signatures()` to
-`semantic::analyze_with_native_signatures` for static argument and return checking. Existing
-`register` remains available when a signature is not known to the analyzer. Embedding hosts
-execute through `execute_with_native_registry`.
+`NativeSignature`. For imported `.algoxh` libraries, load the program with `modules::load_program`,
+derive declarations with `modules::native_signatures`, and call `registry.for_signatures` to
+validate implementations and obtain a registry scoped to imported declarations. Pass those
+signatures to `semantic::analyze_with_native_signatures` for static checking; execute using the
+scoped registry and `execute_with_native_registry`.
