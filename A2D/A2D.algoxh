@@ -3,6 +3,10 @@ type Vector2
 type Window
 type Color
 type Camera2D
+type Image
+type Texture
+type Font
+type Rectangle
 const KeyA: int = 65
 const KeyB: int = 66
 const KeyC: int = 67
@@ -137,6 +141,51 @@ function GetScreenToWorld(camera: Camera2D, position: Vector2): Vector2
 function GetWorldToScreen(camera: Camera2D, position: Vector2): Vector2
 function GetVectorX(vector: Vector2): float
 function GetVectorY(vector: Vector2): float
+function CreateRectangle(x: float, y: float, width: float, height: float): Rectangle
+function GetRectangleX(rectangle: Rectangle): float
+function GetRectangleY(rectangle: Rectangle): float
+function GetRectangleWidth(rectangle: Rectangle): float
+function GetRectangleHeight(rectangle: Rectangle): float
+const FilterNearest: int = 0
+const FilterLinear: int = 1
+const WrapClamp: int = 0
+const WrapRepeat: int = 1
+const WrapMirroredRepeat: int = 2
+function LoadImage(path: string): Image
+function CreateImage(width: int, height: int, color: Color): Image
+procedure UnloadImage(image: Image)
+procedure ResizeImage(image: Image, width: int, height: int)
+procedure CropImage(image: Image, x: int, y: int, width: int, height: int)
+procedure FlipImage(image: Image, horizontal: boolean, vertical: boolean)
+procedure RotateImage(image: Image, degrees: float)
+function GetImageWidth(image: Image): int
+function GetImageHeight(image: Image): int
+function GetImageColor(image: Image, x: int, y: int): Color
+procedure SetImageColor(image: Image, x: int, y: int, color: Color)
+function ExportImage(image: Image, path: string): boolean
+function LoadTexture(path: string): Texture
+function LoadTextureFromImage(image: Image): Texture
+procedure UnloadTexture(texture: Texture)
+procedure UpdateTexture(texture: Texture, image: Image)
+function GetTextureWidth(texture: Texture): int
+function GetTextureHeight(texture: Texture): int
+procedure SetTextureFilter(texture: Texture, filter: int)
+procedure SetTextureWrap(texture: Texture, wrap: int)
+procedure DrawTexture(texture: Texture, x: float, y: float, tint: Color)
+procedure DrawTextureEx(texture: Texture, position: Vector2, rotation: float, scale: float, tint: Color)
+procedure DrawTextureRec(texture: Texture, source: Rectangle, position: Vector2, tint: Color)
+procedure DrawTexturePro(texture: Texture, source: Rectangle, destination: Rectangle, origin: Vector2, rotation: float, tint: Color)
+/// Loads a TTF or OTF font. Relative paths use the entry .algo directory.
+function LoadFont(path: string): Font
+procedure UnloadFont(font: Font)
+procedure SetDefaultFont(font: Font)
+/// Draws with the selected default font, or the platform sans-serif font.
+procedure DrawText(text: string, position: Vector2, fontSize: float, color: Color)
+/// Character and line spacing are extra logical pixels per glyph and line.
+procedure DrawTextEx(font: Font, text: string, position: Vector2, fontSize: float, characterSpacing: float, lineSpacing: float, color: Color)
+procedure DrawTextWrapped(font: Font, text: string, position: Vector2, fontSize: float, maxWidth: float, characterSpacing: float, lineSpacing: float, color: Color)
+function MeasureText(text: string, fontSize: float): Vector2
+function MeasureTextEx(font: Font, text: string, fontSize: float, characterSpacing: float, lineSpacing: float): Vector2
 procedure Run()
 function IsKeyDown(key: int): boolean
 function IsKeyPressed(key: int): boolean

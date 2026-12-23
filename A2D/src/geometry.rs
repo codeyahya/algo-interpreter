@@ -8,6 +8,7 @@ const MAX_SEGMENTS: usize = 256;
 #[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
     pub position: [f32; 2],
+    pub uv: [f32; 2],
     pub color: [f32; 4],
 }
 
@@ -63,6 +64,7 @@ pub enum GeometryError {
 fn vertex(point: [f32; 2], color: Color) -> Vertex {
     Vertex {
         position: point,
+        uv: [0., 0.],
         color: color.linear(),
     }
 }
@@ -223,6 +225,7 @@ pub fn gradient_rect(
     ] {
         o.push(Vertex {
             position: p,
+            uv: [0., 0.],
             color: col,
         });
     }
@@ -241,26 +244,32 @@ pub fn gradient_quad(rect: [f32; 4], colors: [Color; 4]) -> Result<Vec<Vertex>, 
     Ok(vec![
         Vertex {
             position: p[0],
+            uv: [0., 0.],
             color: c[0],
         },
         Vertex {
             position: p[1],
+            uv: [0., 0.],
             color: c[1],
         },
         Vertex {
             position: p[2],
+            uv: [0., 0.],
             color: c[2],
         },
         Vertex {
             position: p[0],
+            uv: [0., 0.],
             color: c[0],
         },
         Vertex {
             position: p[2],
+            uv: [0., 0.],
             color: c[2],
         },
         Vertex {
             position: p[3],
+            uv: [0., 0.],
             color: c[3],
         },
     ])
@@ -288,17 +297,78 @@ pub fn circle_gradient(
         out.extend([
             Vertex {
                 position: [cx, cy],
+                uv: [0., 0.],
                 color: cc,
             },
             Vertex {
                 position: [cx + r * a.cos(), cy + r * a.sin()],
+                uv: [0., 0.],
                 color: ec,
             },
             Vertex {
                 position: [cx + r * b.cos(), cy + r * b.sin()],
+                uv: [0., 0.],
                 color: ec,
             },
         ]);
+    }
+    Ok(out)
+}
+pub fn textured_quad(
+    texture_size: [u32; 2],
+    source: [f32; 4],
+    destination: [f32; 4],
+    origin: [f32; 2],
+    rotation: f32,
+    tint: Color,
+) -> Result<Vec<Vertex>, GeometryError> {
+    if texture_size[0] == 0
+        || texture_size[1] == 0
+        || !texture_size.into_iter().all(|n| n > 0)
+        || !source
+            .into_iter()
+            .chain(destination)
+            .chain(origin)
+            .chain([rotation])
+            .all(f32::is_finite)
+    {
+        return Err(GeometryError::NonFinite);
+    }
+    let [sx, sy, sw, sh] = source;
+    let [dx, dy, dw, dh] = destination;
+    if sw == 0. || sh == 0. || dw < 0. || dh < 0. {
+        return Err(GeometryError::InvalidDimensions);
+    }
+    let (min_x, max_x) = (sx.min(sx + sw), sx.max(sx + sw));
+    let (min_y, max_y) = (sy.min(sy + sh), sy.max(sy + sh));
+    if min_x < 0. || min_y < 0. || max_x > texture_size[0] as f32 || max_y > texture_size[1] as f32
+    {
+        return Err(GeometryError::InvalidDimensions);
+    }
+    let tx0 = (sx + 0.5 * sw.signum()) / texture_size[0] as f32;
+    let tx1 = (sx + sw - 0.5 * sw.signum()) / texture_size[0] as f32;
+    let ty0 = (sy + 0.5 * sh.signum()) / texture_size[1] as f32;
+    let ty1 = (sy + sh - 0.5 * sh.signum()) / texture_size[1] as f32;
+    let angle = rotation.to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let point = |x: f32, y: f32| {
+        let lx = x - origin[0];
+        let ly = y - origin[1];
+        [
+            dx + origin[0] + lx * cos - ly * sin,
+            dy + origin[1] + lx * sin + ly * cos,
+        ]
+    };
+    let p = [point(0., 0.), point(dw, 0.), point(dw, dh), point(0., dh)];
+    let uv = [[tx0, ty0], [tx1, ty0], [tx1, ty1], [tx0, ty1]];
+    let c = tint.linear();
+    let mut out = Vec::with_capacity(6);
+    for idx in [0, 1, 2, 0, 2, 3] {
+        out.push(Vertex {
+            position: p[idx],
+            uv: uv[idx],
+            color: c,
+        });
     }
     Ok(out)
 }
@@ -486,6 +556,35 @@ mod tests {
         assert_eq!(
             t[0].color,
             [10. / 255., 20. / 255., 30. / 255., 128. / 255.]
+        );
+    }
+    #[test]
+    fn texture_uvs_rotation_destination_and_tint_are_consistent() {
+        let c = Color::rgba(128, 255, 64, 128);
+        let v = textured_quad(
+            [16, 8],
+            [4., 2., 4., 2.],
+            [10., 20., 8., 4.],
+            [4., 2.],
+            90.,
+            c,
+        )
+        .unwrap();
+        assert_eq!(v.len(), 6);
+        assert_eq!(v[0].position, [16., 18.]);
+        assert!((v[0].uv[0] - 4.5 / 16.).abs() < 1e-6);
+        assert_eq!(v[0].color, c.linear());
+        assert_eq!(v[0].uv, v[3].uv);
+        assert!(
+            textured_quad(
+                [16, 8],
+                [15., 0., 4., 2.],
+                [0., 0., 4., 2.],
+                [0., 0.],
+                0.,
+                c
+            )
+            .is_err()
         );
     }
     #[test]

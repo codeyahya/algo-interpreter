@@ -2,6 +2,7 @@ use crate::{
     Color,
     application::{Scene, SceneGeometryError, SharedScene, run_callbacks},
     geometry::{self, BlendMode, ScissorRect, Vertex},
+    images::{Filter, ImageError, Resources, Wrap},
     input::{Cursor, InputState, SharedInput},
 };
 use algo::{
@@ -62,6 +63,8 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
         scissor_stack: Vec::new(),
         camera: None,
         camera_stack: Vec::new(),
+        active_texture: None,
+        resources: Rc::new(RefCell::new(Resources::default())),
     }));
     let state = scene.clone();
     let input: SharedInput = Rc::new(RefCell::new(InputState::default()));
@@ -182,6 +185,8 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
     )?;
     register_geometry_natives(registry, &scene)?;
     register_camera_natives(registry, &scene)?;
+    register_image_texture_natives(registry, &scene)?;
+    register_font_natives(registry, &scene)?;
     for (name, query) in [
         (
             "IsKeyDown",
@@ -1006,6 +1011,935 @@ fn register_camera_natives(
         })?;
     }
     Ok(())
+}
+
+fn register_image_texture_natives(
+    registry: &mut NativeRegistry,
+    scene: &SharedScene,
+) -> Result<(), String> {
+    let resources = scene.borrow().resources.clone();
+    let create_resources = resources.clone();
+    let image_ty = custom("Image");
+    let texture_ty = custom("Texture");
+    let color_ty = custom("Color");
+    let string = DeclaredType::Simple(SimpleType::String);
+    let integer = DeclaredType::Simple(SimpleType::Integer);
+    let boolean = DeclaredType::Simple(SimpleType::Boolean);
+    let f = real();
+    let rectangle = custom("Rectangle");
+    let vector = custom("Vector2");
+    registry.register_typed(
+        "CreateImage",
+        vec![integer.clone(), integer.clone(), color_ty.clone()],
+        Some(image_ty.clone()),
+        move |_, a, span| {
+            let w = u32::try_from(arg_int(a, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                .map_err(|_| algo::Diagnostic::runtime("image width must be positive", span))?;
+            let h = u32::try_from(arg_int(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                .map_err(|_| {
+                algo::Diagnostic::runtime("image height must be positive", span)
+            })?;
+            let c = arg_color(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let id = create_resources
+                .borrow_mut()
+                .create_image(w, h, c)
+                .map_err(|e| image_diag(e, span))?;
+            Ok(handle_value("Image", id))
+        },
+    )?;
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "LoadImage",
+            vec![string.clone()],
+            Some(image_ty.clone()),
+            move |ctx, a, span| {
+                let path = arg_string(a, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let path = resolve_asset(ctx.working_directory(), path);
+                let id = r
+                    .borrow_mut()
+                    .load_image(&path)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(handle_value("Image", id))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "UnloadImage",
+            vec![image_ty.clone()],
+            None,
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .unload_image(id)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    for (name, resize) in [("ResizeImage", true), ("CropImage", false)] {
+        let r = resources.clone();
+        let ty = image_ty.clone();
+        let params = if resize {
+            vec![ty, integer.clone(), integer.clone()]
+        } else {
+            vec![
+                ty,
+                integer.clone(),
+                integer.clone(),
+                integer.clone(),
+                integer.clone(),
+            ]
+        };
+        registry.register_typed(name, params, None, move |_, a, span| {
+            let id = arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let mut r = r.borrow_mut();
+            let i = r.image_mut(id).map_err(|e| image_diag(e, span))?;
+            if resize {
+                let w =
+                    u32::try_from(arg_int(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                        .map_err(|_| algo::Diagnostic::runtime("invalid image width", span))?;
+                let h =
+                    u32::try_from(arg_int(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                        .map_err(|_| algo::Diagnostic::runtime("invalid image height", span))?;
+                i.resize(w, h).map_err(|e| image_diag(e, span))?;
+            } else {
+                let x =
+                    u32::try_from(arg_int(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                        .map_err(|_| algo::Diagnostic::runtime("invalid crop x", span))?;
+                let y =
+                    u32::try_from(arg_int(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                        .map_err(|_| algo::Diagnostic::runtime("invalid crop y", span))?;
+                let w =
+                    u32::try_from(arg_int(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                        .map_err(|_| algo::Diagnostic::runtime("invalid crop width", span))?;
+                let h =
+                    u32::try_from(arg_int(a, 4).map_err(|e| algo::Diagnostic::runtime(e, span))?)
+                        .map_err(|_| algo::Diagnostic::runtime("invalid crop height", span))?;
+                i.crop(x, y, w, h).map_err(|e| image_diag(e, span))?;
+            }
+            Ok(Value::Boolean(true))
+        })?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "FlipImage",
+            vec![image_ty.clone(), boolean.clone(), boolean.clone()],
+            None,
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let h = arg_bool(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let v = arg_bool(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .image_mut(id)
+                    .map_err(|e| image_diag(e, span))?
+                    .flip(h, v);
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "RotateImage",
+            vec![image_ty.clone(), f.clone()],
+            None,
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let d = arg_num(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .image_mut(id)
+                    .map_err(|e| image_diag(e, span))?
+                    .rotate(d)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    for (name, width) in [("GetImageWidth", true), ("GetImageHeight", false)] {
+        let r = resources.clone();
+        registry.register_typed(
+            name,
+            vec![image_ty.clone()],
+            Some(integer.clone()),
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let r = r.borrow();
+                let i = r.image(id).map_err(|e| image_diag(e, span))?;
+                Ok(Value::Integer(
+                    (if width { i.width } else { i.height }) as i64,
+                ))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "GetImageColor",
+            vec![image_ty.clone(), integer.clone(), integer.clone()],
+            Some(color_ty.clone()),
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let x = arg_int(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let y = arg_int(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                Ok(color_struct(
+                    r.borrow()
+                        .image(id)
+                        .map_err(|e| image_diag(e, span))?
+                        .color(x, y)
+                        .map_err(|e| image_diag(e, span))?,
+                ))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "SetImageColor",
+            vec![
+                image_ty.clone(),
+                integer.clone(),
+                integer.clone(),
+                color_ty.clone(),
+            ],
+            None,
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let x = arg_int(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let y = arg_int(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let c = arg_color(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .image_mut(id)
+                    .map_err(|e| image_diag(e, span))?
+                    .set_color(x, y, c)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "ExportImage",
+            vec![image_ty.clone(), string.clone()],
+            Some(boolean.clone()),
+            move |ctx, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let path = resolve_asset(
+                    ctx.working_directory(),
+                    arg_string(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                );
+                r.borrow()
+                    .image(id)
+                    .map_err(|e| image_diag(e, span))?
+                    .export(&path)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "LoadTexture",
+            vec![string.clone()],
+            Some(texture_ty.clone()),
+            move |ctx, a, span| {
+                let path = resolve_asset(
+                    ctx.working_directory(),
+                    arg_string(a, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                );
+                let id = r
+                    .borrow_mut()
+                    .load_texture(&path)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(handle_value("Texture", id))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "LoadTextureFromImage",
+            vec![image_ty.clone()],
+            Some(texture_ty.clone()),
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let texture = r
+                    .borrow_mut()
+                    .create_texture(id)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(handle_value("Texture", texture))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "UnloadTexture",
+            vec![texture_ty.clone()],
+            None,
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .unload_texture(id)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "UpdateTexture",
+            vec![texture_ty.clone(), image_ty.clone()],
+            None,
+            move |_, a, span| {
+                let t =
+                    arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let i =
+                    arg_handle(a, 1, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .update_texture(t, i)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    for (name, width) in [("GetTextureWidth", true), ("GetTextureHeight", false)] {
+        let r = resources.clone();
+        registry.register_typed(
+            name,
+            vec![texture_ty.clone()],
+            Some(integer.clone()),
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let r = r.borrow();
+                let t = r.texture(id).map_err(|e| image_diag(e, span))?;
+                Ok(Value::Integer(
+                    (if width { t.data.width } else { t.data.height }) as i64,
+                ))
+            },
+        )?;
+    }
+    for (name, is_filter) in [("SetTextureFilter", true), ("SetTextureWrap", false)] {
+        let r = resources.clone();
+        registry.register_typed(
+            name,
+            vec![texture_ty.clone(), integer.clone()],
+            None,
+            move |_, a, span| {
+                let id =
+                    arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let v = arg_int(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let result = if is_filter {
+                    match v {
+                        0 => r.borrow_mut().set_filter(id, Filter::Nearest),
+                        1 => r.borrow_mut().set_filter(id, Filter::Linear),
+                        _ => {
+                            return Err(algo::Diagnostic::runtime(
+                                "texture filter must be 0 or 1",
+                                span,
+                            ));
+                        }
+                    }
+                } else {
+                    match v {
+                        0 => r.borrow_mut().set_wrap(id, Wrap::Clamp),
+                        1 => r.borrow_mut().set_wrap(id, Wrap::Repeat),
+                        2 => r.borrow_mut().set_wrap(id, Wrap::Mirror),
+                        _ => {
+                            return Err(algo::Diagnostic::runtime(
+                                "texture wrap must be 0, 1 or 2",
+                                span,
+                            ));
+                        }
+                    }
+                };
+                result.map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    register_texture_draws(
+        registry,
+        scene,
+        &resources,
+        &texture_ty,
+        &rectangle,
+        &vector,
+        &color_ty,
+        &f,
+    )?;
+    register_rectangle_value(registry, &rectangle, &f)?;
+    Ok(())
+}
+
+fn register_font_natives(registry: &mut NativeRegistry, scene: &SharedScene) -> Result<(), String> {
+    let resources = scene.borrow().resources.clone();
+    let font_ty = custom("Font");
+    let string = DeclaredType::Simple(SimpleType::String);
+    let vector = custom("Vector2");
+    let color = custom("Color");
+    let f = real();
+    {
+        let store = resources.clone();
+        registry.register_typed(
+            "LoadFont",
+            vec![string.clone()],
+            Some(font_ty.clone()),
+            move |ctx, args, span| {
+                let path =
+                    arg_string(args, 0).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let path = resolve_asset(ctx.working_directory(), path);
+                let handle = store
+                    .borrow_mut()
+                    .load_font(&path)
+                    .map_err(|error| font_diag(error, span))?;
+                Ok(handle_value("Font", handle))
+            },
+        )?;
+    }
+    {
+        let store = resources.clone();
+        registry.register_typed(
+            "UnloadFont",
+            vec![font_ty.clone()],
+            None,
+            move |_, args, span| {
+                let handle = arg_handle(args, 0, "Font")
+                    .map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                store
+                    .borrow_mut()
+                    .unload_font(handle)
+                    .map_err(|error| font_diag(error, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let store = resources.clone();
+        registry.register_typed(
+            "SetDefaultFont",
+            vec![font_ty.clone()],
+            None,
+            move |_, args, span| {
+                let handle = arg_handle(args, 0, "Font")
+                    .map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                store
+                    .borrow_mut()
+                    .set_default_font(handle)
+                    .map_err(|error| font_diag(error, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let target = scene.clone();
+        registry.register_typed(
+            "DrawText",
+            vec![string.clone(), vector.clone(), f.clone(), color.clone()],
+            None,
+            move |_, args, span| {
+                let (text, position, size, tint) = text_args(args, 0, 1, 2, 3, span)?;
+                draw_text(
+                    &target, None, text, position, size, 0.0, 0.0, None, tint, span,
+                )?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let target = scene.clone();
+        registry.register_typed(
+            "DrawTextEx",
+            vec![
+                font_ty.clone(),
+                string.clone(),
+                vector.clone(),
+                f.clone(),
+                f.clone(),
+                f.clone(),
+                color.clone(),
+            ],
+            None,
+            move |_, args, span| {
+                let font = arg_handle(args, 0, "Font")
+                    .map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let (text, position, size, tint) = text_args(args, 1, 2, 3, 6, span)?;
+                let spacing =
+                    arg_num(args, 4).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let line_spacing =
+                    arg_num(args, 5).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                draw_text(
+                    &target,
+                    Some(font),
+                    text,
+                    position,
+                    size,
+                    spacing,
+                    line_spacing,
+                    None,
+                    tint,
+                    span,
+                )?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let target = scene.clone();
+        registry.register_typed(
+            "DrawTextWrapped",
+            vec![
+                font_ty.clone(),
+                string.clone(),
+                vector.clone(),
+                f.clone(),
+                f.clone(),
+                f.clone(),
+                f.clone(),
+                color.clone(),
+            ],
+            None,
+            move |_, args, span| {
+                let font = arg_handle(args, 0, "Font")
+                    .map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let (text, position, size, tint) = text_args(args, 1, 2, 3, 7, span)?;
+                let max_width =
+                    arg_num(args, 4).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let spacing =
+                    arg_num(args, 5).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let line_spacing =
+                    arg_num(args, 6).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                draw_text(
+                    &target,
+                    Some(font),
+                    text,
+                    position,
+                    size,
+                    spacing,
+                    line_spacing,
+                    Some(max_width),
+                    tint,
+                    span,
+                )?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    {
+        let store = resources.clone();
+        registry.register_typed(
+            "MeasureText",
+            vec![string.clone(), f.clone()],
+            Some(vector.clone()),
+            move |_, args, span| {
+                let text =
+                    arg_string(args, 0).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let size =
+                    arg_num(args, 1).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let layout = store
+                    .borrow_mut()
+                    .layout_text(None, text, size, 0.0, 0.0, None)
+                    .map_err(|error| font_diag(error, span))?;
+                Ok(vec_value(layout.width, layout.height))
+            },
+        )?;
+    }
+    {
+        let store = resources.clone();
+        registry.register_typed(
+            "MeasureTextEx",
+            vec![font_ty, string, f.clone(), f.clone(), f],
+            Some(vector),
+            move |_, args, span| {
+                let font = arg_handle(args, 0, "Font")
+                    .map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let text =
+                    arg_string(args, 1).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let size =
+                    arg_num(args, 2).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let spacing =
+                    arg_num(args, 3).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let line_spacing =
+                    arg_num(args, 4).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+                let layout = store
+                    .borrow_mut()
+                    .layout_text(Some(font), text, size, spacing, line_spacing, None)
+                    .map_err(|error| font_diag(error, span))?;
+                Ok(vec_value(layout.width, layout.height))
+            },
+        )?;
+    }
+    Ok(())
+}
+
+fn text_args<'a>(
+    args: &'a [Value],
+    text_index: usize,
+    position_index: usize,
+    size_index: usize,
+    color_index: usize,
+    span: algo::lexer::Span,
+) -> Result<(&'a str, [f32; 2], f32, Color), algo::Diagnostic> {
+    let text =
+        arg_string(args, text_index).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+    let position =
+        arg_vec(args, position_index).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+    let size = arg_num(args, size_index).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+    let color =
+        arg_color(args, color_index).map_err(|error| algo::Diagnostic::runtime(error, span))?;
+    Ok((text, position, size, color))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_text(
+    target: &SharedScene,
+    font: Option<i64>,
+    text: &str,
+    position: [f32; 2],
+    size: f32,
+    spacing: f32,
+    line_spacing: f32,
+    wrap_width: Option<f32>,
+    tint: Color,
+    span: algo::lexer::Span,
+) -> Result<(), algo::Diagnostic> {
+    let resources = target.borrow().resources.clone();
+    let raster = resources
+        .borrow_mut()
+        .layout_text(font, text, size, spacing, line_spacing, wrap_width)
+        .map_err(|error| font_diag(error, span))?;
+    let Some(texture) = raster.texture else {
+        return Ok(());
+    };
+    let destination = [
+        position[0] + raster.offset_x,
+        position[1] + raster.offset_y,
+        texture.data.width as f32,
+        texture.data.height as f32,
+    ];
+    let vertices = geometry::textured_quad(
+        [texture.data.width, texture.data.height],
+        [
+            0.0,
+            0.0,
+            texture.data.width as f32,
+            texture.data.height as f32,
+        ],
+        destination,
+        [0.0, 0.0],
+        0.0,
+        tint,
+    )
+    .map_err(|error| {
+        algo::Diagnostic::runtime(format!("Invalid text geometry: {error:?}"), span)
+    })?;
+    let mut scene = target.borrow_mut();
+    scene.active_texture = Some(texture);
+    let result = scene
+        .push_geometry(vertices)
+        .map_err(|error| scene_error(error, span));
+    scene.active_texture = None;
+    result?;
+    Ok(())
+}
+
+fn font_diag(error: crate::fonts::FontError, span: algo::lexer::Span) -> algo::Diagnostic {
+    algo::Diagnostic::runtime(format!("A2D font/text error: {error:?}"), span)
+}
+fn register_rectangle_value(
+    registry: &mut NativeRegistry,
+    rectangle: &DeclaredType,
+    f: &DeclaredType,
+) -> Result<(), String> {
+    registry.register_typed(
+        "CreateRectangle",
+        vec![f.clone(), f.clone(), f.clone(), f.clone()],
+        Some(rectangle.clone()),
+        |_, a, span| {
+            let r = [
+                arg_num(a, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                arg_num(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                arg_num(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                arg_num(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+            ];
+            if r[2] < 0. || r[3] < 0. {
+                return Err(algo::Diagnostic::runtime(
+                    "rectangle dimensions cannot be negative",
+                    span,
+                ));
+            }
+            Ok(rect_value(r))
+        },
+    )?;
+    for (name, index) in [
+        ("GetRectangleX", 0usize),
+        ("GetRectangleY", 1),
+        ("GetRectangleWidth", 2),
+        ("GetRectangleHeight", 3),
+    ] {
+        registry.register_typed(
+            name,
+            vec![rectangle.clone()],
+            Some(f.clone()),
+            move |_, a, span| {
+                let r = arg_rect(a, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                Ok(Value::Real(r[index] as f64))
+            },
+        )?;
+    }
+    Ok(())
+}
+fn register_texture_draws(
+    registry: &mut NativeRegistry,
+    scene: &SharedScene,
+    resources: &std::rc::Rc<RefCell<Resources>>,
+    texture: &DeclaredType,
+    rect: &DeclaredType,
+    vector: &DeclaredType,
+    color: &DeclaredType,
+    f: &DeclaredType,
+) -> Result<(), String> {
+    let target = scene.clone();
+    let r = resources.clone();
+    registry.register_typed(
+        "DrawTexture",
+        vec![texture.clone(), f.clone(), f.clone(), color.clone()],
+        None,
+        move |_, a, span| {
+            let id = arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let x = arg_num(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let y = arg_num(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let tint = arg_color(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            draw_texture(
+                &target,
+                &r,
+                id,
+                [0., 0., -1., -1.],
+                [x, y, -1., -1.],
+                [0., 0.],
+                0.,
+                tint,
+                span,
+            )
+        },
+    )?;
+    let target = scene.clone();
+    let r = resources.clone();
+    registry.register_typed(
+        "DrawTextureEx",
+        vec![
+            texture.clone(),
+            vector.clone(),
+            f.clone(),
+            f.clone(),
+            color.clone(),
+        ],
+        None,
+        move |_, a, span| {
+            let id = arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let pos = arg_vec(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let rotation = arg_num(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let scale = arg_num(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            if scale <= 0. {
+                return Err(algo::Diagnostic::runtime(
+                    "texture scale must be positive",
+                    span,
+                ));
+            }
+            let tint = arg_color(a, 4).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let size = {
+                let borrowed = r.borrow();
+                let t = borrowed.texture(id).map_err(|e| image_diag(e, span))?;
+                [t.data.width as f32 * scale, t.data.height as f32 * scale]
+            };
+            draw_texture(
+                &target,
+                &r,
+                id,
+                [0., 0., -1., -1.],
+                [pos[0], pos[1], size[0], size[1]],
+                [0., 0.],
+                rotation,
+                tint,
+                span,
+            )
+        },
+    )?;
+    let target = scene.clone();
+    let r = resources.clone();
+    registry.register_typed(
+        "DrawTextureRec",
+        vec![texture.clone(), rect.clone(), vector.clone(), color.clone()],
+        None,
+        move |_, a, span| {
+            let id = arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let source = arg_rect(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let pos = arg_vec(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let tint = arg_color(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            draw_texture(
+                &target,
+                &r,
+                id,
+                source,
+                [pos[0], pos[1], source[2], source[3]],
+                [0., 0.],
+                0.,
+                tint,
+                span,
+            )
+        },
+    )?;
+    let target = scene.clone();
+    let r = resources.clone();
+    registry.register_typed(
+        "DrawTexturePro",
+        vec![
+            texture.clone(),
+            rect.clone(),
+            rect.clone(),
+            vector.clone(),
+            f.clone(),
+            color.clone(),
+        ],
+        None,
+        move |_, a, span| {
+            let id = arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let source = arg_rect(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let dest = arg_rect(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let origin = arg_vec(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let rotation = arg_num(a, 4).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let tint = arg_color(a, 5).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            draw_texture(&target, &r, id, source, dest, origin, rotation, tint, span)
+        },
+    )?;
+    Ok(())
+}
+fn draw_texture(
+    scene: &SharedScene,
+    resources: &std::rc::Rc<RefCell<Resources>>,
+    id: i64,
+    mut source: [f32; 4],
+    mut dest: [f32; 4],
+    origin: [f32; 2],
+    rotation: f32,
+    tint: Color,
+    span: algo::lexer::Span,
+) -> Result<Value, algo::Diagnostic> {
+    let texture = resources
+        .borrow()
+        .texture(id)
+        .map_err(|e| image_diag(e, span))?
+        .clone();
+    if source[2] < 0. {
+        source[2] = texture.data.width as f32
+    }
+    if source[3] < 0. {
+        source[3] = texture.data.height as f32
+    }
+    if dest[2] < 0. {
+        dest[2] = source[2]
+    }
+    if dest[3] < 0. {
+        dest[3] = source[3]
+    }
+    let vertices = geometry::textured_quad(
+        [texture.data.width, texture.data.height],
+        source,
+        dest,
+        origin,
+        rotation,
+        tint,
+    )
+    .map_err(|e| {
+        algo::Diagnostic::runtime(format!("Invalid texture source/destination: {e:?}"), span)
+    })?;
+    let mut s = scene.borrow_mut();
+    s.active_texture = Some(texture);
+    let result = s.push_geometry(vertices).map_err(|e| scene_error(e, span));
+    s.active_texture = None;
+    result?;
+    Ok(Value::Boolean(true))
+}
+fn image_diag(error: ImageError, span: algo::lexer::Span) -> algo::Diagnostic {
+    algo::Diagnostic::runtime(format!("A2D image/texture error: {error:?}"), span)
+}
+fn resolve_asset(base: &std::path::Path, path: &str) -> std::path::PathBuf {
+    let path = std::path::Path::new(path);
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        base.join(path)
+    }
+}
+fn handle_value(name: &str, id: i64) -> Value {
+    let mut fields = HashMap::new();
+    fields.insert("id".into(), Value::Integer(id));
+    Value::Struct(StructValue {
+        type_name: name.into(),
+        fields,
+    })
+}
+fn arg_handle(args: &[Value], index: usize, expected: &str) -> Result<i64, String> {
+    let Some(Value::Struct(s)) = args.get(index) else {
+        return Err(format!("expected {expected} handle"));
+    };
+    if !s.type_name.eq_ignore_ascii_case(expected) {
+        return Err(format!("expected {expected} handle"));
+    }
+    match s.fields.get("id") {
+        Some(Value::Integer(id)) => Ok(*id),
+        _ => Err(format!("invalid {expected} handle")),
+    }
+}
+fn arg_bool(args: &[Value], index: usize) -> Result<bool, String> {
+    match args.get(index) {
+        Some(Value::Boolean(v)) => Ok(*v),
+        _ => Err("expected a boolean".into()),
+    }
+}
+fn rect_value(r: [f32; 4]) -> Value {
+    let mut fields = HashMap::new();
+    for (n, v) in [("x", r[0]), ("y", r[1]), ("width", r[2]), ("height", r[3])] {
+        fields.insert(n.into(), Value::Real(v as f64));
+    }
+    Value::Struct(StructValue {
+        type_name: "Rectangle".into(),
+        fields,
+    })
+}
+fn arg_rect(args: &[Value], index: usize) -> Result<[f32; 4], String> {
+    let Some(Value::Struct(s)) = args.get(index) else {
+        return Err("expected Rectangle".into());
+    };
+    if !s.type_name.eq_ignore_ascii_case("Rectangle") {
+        return Err("expected Rectangle".into());
+    }
+    let get = |name: &str| match s.fields.get(name) {
+        Some(Value::Real(v)) if v.is_finite() && (*v as f32).is_finite() => Ok(*v as f32),
+        Some(Value::Integer(v)) if (*v as f32).is_finite() => Ok(*v as f32),
+        _ => Err(format!("invalid Rectangle {name}")),
+    };
+    let r = [get("x")?, get("y")?, get("width")?, get("height")?];
+    if r[2] < 0. || r[3] < 0. {
+        return Err("rectangle dimensions cannot be negative".into());
+    }
+    Ok(r)
 }
 fn camera_value(c: crate::Camera2D) -> Value {
     let mut fields = HashMap::new();

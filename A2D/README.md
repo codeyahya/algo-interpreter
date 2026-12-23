@@ -52,6 +52,40 @@ Requires a desktop session and a working GPU backend. `Shapes.algo` and `MovingR
 `GraphicsPrimitives.algo` demonstrates the M3 primitive set. `DrawingPlayground.algo` combines M2 input with movement, alpha, blend state and nested clipping.
 `Camera2D.algo` shows a rotated and zoomed world alongside fixed screen-space UI. `CameraControls.algo` moves/rotates/zooms a camera and draws a world-space marker at the mouse-derived world coordinate.
 
+## Framework import roots
+
+`Importer "A2D.algoxh"` works when the declaration is beside the importing `.algo` file or inside a configured import root. The A2D runner searches the importer directory first, then each `--import-root` in the order supplied, then its bundled A2D declarations. Nested imports use the directory of the file containing each import before trying the same roots.
+
+```powershell
+cargo run --manifest-path A2D/Cargo.toml --bin a2d -- MyGame/main.algo --import-root AlgoLibraries/A2D
+```
+
+The option can appear before or after the entry file and can be repeated. `--import-root=AlgoLibraries/A2D` is also accepted. Root paths are relative to the runner's current working directory.
+
+## Images and textures (M5)
+
+`Image` stores CPU-side RGBA8 pixels with row zero at the top. Create/load/unload images independently of the GPU, mutate pixel colors, resize with triangle (bilinear) filtering, crop within bounds, flip on either axis, rotate in degrees, and export PNG, JPEG, BMP, or TGA. Right-angle rotations swap dimensions as needed; arbitrary rotations use a transparent expanded bounding box and nearest-neighbor sampling. Image dimensions are non-zero and capped at 64 million pixels; decoders also receive 16,384 dimension and 256 MiB allocation limits. Out-of-range pixel and crop requests return runtime diagnostics.
+
+`Texture` is a GPU upload made from an image or path. Textures default to linear filtering and clamp wrapping; nearest/linear filters and clamp/repeat/mirrored-repeat wrapping can be selected. `UpdateTexture` requires the same dimensions and replaces the texture snapshot. Texture and Image use separate generational, type-tagged integer handles wrapped in distinct Algo value types. Unloaded/stale handles fail validation. Queued draw batches retain the immutable pixel snapshot and sampler settings, so later image edits, texture updates, or unloads cannot invalidate a frame already queued. GPU allocations are cached while a texture is used and released when it is no longer referenced by submitted frames or when the application closes.
+
+Textured quads share the M3 vertex stream and render pass. Ordered batches split only when texture identity/sampler, blend, or scissor state changes. Camera transforms are applied by the existing vertex emission path; scissor rectangles remain screen-space. Source rectangles map to normalized UVs with half-texel insets to reduce atlas bleeding under linear filtering. `DrawTexturePro` supports destination position/size, origin, rotation, and tint; source rectangles must be within texture bounds and have positive dimensions. `DrawTexture`, `DrawTextureEx`, and `DrawTextureRec` are convenience forms.
+
+Relative image paths resolve against the native execution working directory. The A2D runner sets that directory to the entry `.algo` file's parent; an explicit CLI working-directory override takes precedence. Absolute paths remain absolute. Missing, corrupt, and unsupported files return runtime diagnostics.
+
+`Images.algo`, `Textures.algo`, and `SpriteSheet.algo` use the included original [sprite sheet](examples/assets/sprites.png).
+
+## Fonts and text (M6)
+
+Text layout uses `cosmic-text` advanced shaping and bidi processing with its font fallback, fontdb and Swash rasterizer. A2D rasterizes each laid-out text surface to RGBA and submits it as a cached M5 texture in the existing ordered vertex stream. Text therefore shares the same render pass, alpha blending, camera transforms and scissor state as geometry and images; repeated text reuses a CPU raster and GPU texture. The glyph raster cache is shared by the application, while text surfaces have a bounded cache (128 entries and 16 million pixels total).
+
+`LoadFont` accepts TTF and OTF files and returns a typed generational Font handle. `UnloadFont` invalidates it, and `SetDefaultFont` selects the font used by `DrawText`. Without a selected default, `DrawText` uses the platform sans-serif family. Shaping uses advanced mode, Unicode bidirectional layout and font fallback across loaded fonts and fonts found on the system. Load a known fallback font as an asset for portable coverage; the examples include Noto Sans and Noto Sans Arabic under the SIL Open Font License.
+
+`DrawTextEx` accepts character and line spacing in logical pixels. `DrawTextWrapped` adds a maximum line width and uses word wrapping with glyph wrapping for overlong words. `MeasureText` and `MeasureTextEx` return shaped advance width and line height as `Vector2`. Newlines, extended Latin, combining marks and Arabic are supported. Text calls are tinted with the supplied Color and remain in call order with other drawing commands.
+
+The API does not expose explicit paragraph-direction or text-alignment controls; bidi direction is derived from Unicode text. Font fallback quality outside bundled assets depends on fonts available to the host. Arbitrarily large text is rejected before raster allocation; very large but valid surfaces can render without entering the bounded text cache.
+
+`Fonts.algo`, `TextRendering.algo`, and `UnicodeText.algo` demonstrate font loading, measurement, spacing, wrapping, clipping, camera transforms, extended Latin, combining marks, Arabic and mixed-direction text.
+
 ## Camera2D (M4)
 
 `Camera2D` is an Algo value with target, offset, rotation in degrees, and positive zoom. Construct it with `CreateCamera2D`; the `SetCamera...` functions return an updated value, so assign the result back (for example, `camera = SetCameraZoom(camera, zoom)`). This keeps camera selection explicit and avoids hidden mutable global camera state. Zero, negative, non-finite zoom and non-finite target/offset/rotation values are rejected. Rotation is normalized to `[-180, 180]` degrees.

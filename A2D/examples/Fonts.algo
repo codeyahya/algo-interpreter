@@ -1,0 +1,37 @@
+Importer "A2D.algoxh"
+
+Algorithme Fonts
+Variables
+    window: Window
+    font: Font
+    background: Color
+    foreground: Color
+    position: Vector2
+    measured: Vector2
+    width: reel
+Procedure Init()
+Debut
+    font = LoadFont("assets/NotoSans-Regular.ttf")
+    SetDefaultFont(font)
+    background = CreateColor(24, 30, 45, 255)
+    foreground = CreateColor(239, 244, 255, 255)
+    position = CreateVector(36, 48)
+    measured = MeasureText("Fonts belong in the drawing loop.", 30)
+    width = GetVectorX(measured)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawText("Fonts belong in the drawing loop.", position, 30, foreground)
+    DrawTextEx(font, "Custom fonts, spacing, and measurement.", CreateVector(36, 112), 22, 1.5, 6, foreground)
+    DrawRectangle(36, 164, width, 2, CreateColor(74, 178, 232, 255))
+    DrawText("MeasureText returns the shaped advance width.", CreateVector(36, 190), 20, foreground)
+Fin
+Debut
+    window = CreateWindow("A2D Fonts", 720, 420)
+    Run()
+    UnloadFont(font)
+Fin

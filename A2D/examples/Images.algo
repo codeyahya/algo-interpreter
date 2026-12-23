@@ -1,0 +1,40 @@
+Importer "A2D.algoxh"
+
+Algorithme Images
+Variables
+    window: Window
+    image: Image
+    copy: Image
+    background: Color
+    accent: Color
+    width: entier
+    height: entier
+Procedure Init()
+Debut
+    background = CreateColor(23, 29, 43, 255)
+    accent = CreateColor(245, 90, 70, 255)
+    image = LoadImage("assets/sprites.png")
+    width = GetImageWidth(image)
+    height = GetImageHeight(image)
+    SetImageColor(image, 16, 16, accent)
+    copy = CreateImage(width, height, CreateColor(0, 0, 0, 0))
+    CropImage(image, 0, 0, 32, 32)
+    ResizeImage(image, 96, 96)
+    FlipImage(image, vrai, faux)
+    RotateImage(image, 90)
+    SetImageColor(copy, 4, 4, GetImageColor(image, 4, 4))
+    ExportImage(image, "assets/edited-image.png")
+    UnloadImage(copy)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+Fin
+Debut
+    window = CreateWindow("A2D Images", 800, 620)
+    Run()
+    UnloadImage(image)
+Fin

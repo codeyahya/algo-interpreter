@@ -1,0 +1,50 @@
+Importer "A2D.algoxh"
+
+Algorithme SpriteSheet
+Variables
+    window: Window
+    camera: Camera2D
+    sheet: Texture
+    background: Color
+    white: Color
+    sourceBlue: Rectangle
+    sourceOrange: Rectangle
+    sourceGreen: Rectangle
+    sourcePurple: Rectangle
+    target: Vector2
+    offset: Vector2
+Procedure Init()
+Debut
+    background = CreateColor(22, 28, 43, 255)
+    white = CreateColor(255, 255, 255, 255)
+
+    sheet = LoadTexture("assets/sprites.png")
+    sourceBlue = CreateRectangle(0, 0, 32, 32)
+    sourceOrange = CreateRectangle(32, 0, 32, 32)
+    sourceGreen = CreateRectangle(0, 32, 32, 32)
+    sourcePurple = CreateRectangle(32, 32, 32, 32)
+    
+    target = CreateVector(0, 0)
+    offset = CreateVector(250, 190)
+    camera = CreateCamera2D(target, offset, 12, 1.4)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginCamera2D(camera)
+        DrawRectangle(-150, -100, 300, 200, CreateColor(45, 55, 75, 255))
+        DrawTextureRec(sheet, sourceBlue, CreateVector(-100, -45), white)
+        DrawTextureRec(sheet, sourceOrange, CreateVector(45, -45), white)
+        DrawTexturePro(sheet, sourceGreen, CreateRectangle(-100, 45, 72, 72), CreateVector(36, 36), 25, white)
+        DrawTexturePro(sheet, sourcePurple, CreateRectangle(45, 45, 72, 72), CreateVector(36, 36), -25, white)
+    EndCamera2D()
+    DrawRectangleLines(12, 12, 110, 32, white)
+Fin
+Debut
+    window = CreateWindow("A2D Sprite Sheet", 500, 380)
+    Run()
+    UnloadTexture(sheet)
+Fin

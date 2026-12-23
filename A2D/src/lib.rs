@@ -3,7 +3,9 @@
 pub mod application;
 pub mod camera;
 pub mod color;
+pub mod fonts;
 pub mod geometry;
+pub mod images;
 pub mod input;
 pub mod math;
 pub mod registration;

@@ -1,0 +1,45 @@
+Importer "A2D.algoxh"
+
+Algorithme TextRendering
+Variables
+    window: Window
+    font: Font
+    background: Color
+    white: Color
+    blue: Color
+    panel: Color
+    camera: Camera2D
+    textSize: Vector2
+Procedure Init()
+Debut
+    font = LoadFont("assets/NotoSans-Regular.ttf")
+    background = CreateColor(20, 27, 42, 255)
+    white = CreateColor(240, 245, 255, 255)
+    blue = CreateColor(90, 190, 255, 255)
+    panel = CreateColor(35, 47, 68, 255)
+    camera = CreateCamera2D(CreateVector(0, 0), CreateVector(400, 280), 0, 1)
+    textSize = MeasureTextEx(font, "Wrapped text uses shaped glyph advances.", 23, 0.5, 3)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawTextEx(font, "Text and shapes share one ordered renderer.", CreateVector(32, 28), 25, 0.5, 2, white)
+    BeginScissorMode(32, 92, 340, 190)
+        DrawRectangle(32, 92, 340, 190, panel)
+        DrawTextWrapped(font, "This paragraph wraps cleanly at word boundaries and falls back to glyph wrapping when needed.", CreateVector(48, 106), 20, 306, 0, 5, blue)
+    EndScissorMode()
+    BeginCamera2D(camera)
+        DrawRectangle(-150, -90, 300, 180, panel)
+        DrawTextEx(font, "Camera transformed text", CreateVector(-126, -24), 24, 0, 0, white)
+    EndCamera2D()
+    DrawRectangle(440, 100, GetVectorX(textSize), 2, blue)
+    DrawText("UI stays fixed.", CreateVector(440, 112), 16, white)
+Fin
+Debut
+    window = CreateWindow("A2D Text Rendering", 800, 560)
+    Run()
+    UnloadFont(font)
+Fin

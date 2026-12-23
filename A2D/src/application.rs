@@ -1,6 +1,7 @@
 use crate::Color;
 use crate::camera::Camera2D;
 use crate::geometry::{BlendMode, ScissorRect, Vertex};
+use crate::images::{Filter, Resources, TextureData, TextureResource, Wrap};
 use crate::input::{Cursor, SharedInput, key_id, mouse_id};
 use algo::{
     Diagnostic, NativeContext,
@@ -16,12 +17,34 @@ use winit::{
     window::{Window, WindowId},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct DrawBatch {
     pub start: u32,
     pub end: u32,
     pub blend: BlendMode,
     pub scissor: Option<ScissorRect>,
+    pub texture: Option<Arc<TextureData>>,
+    pub filter: Filter,
+    pub wrap: Wrap,
+}
+impl DrawBatch {
+    fn same_state(
+        &self,
+        blend: BlendMode,
+        scissor: Option<ScissorRect>,
+        texture: Option<&TextureResource>,
+    ) -> bool {
+        if self.blend != blend || self.scissor != scissor {
+            return false;
+        }
+        match (&self.texture, texture) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                a.identity == b.data.identity && self.filter == b.filter && self.wrap == b.wrap
+            }
+            _ => false,
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SceneGeometryError {
@@ -42,6 +65,8 @@ pub struct Scene {
     pub(crate) scissor_stack: Vec<Option<ScissorRect>>,
     pub camera: Option<Camera2D>,
     pub(crate) camera_stack: Vec<Option<Camera2D>>,
+    pub active_texture: Option<TextureResource>,
+    pub resources: std::rc::Rc<std::cell::RefCell<Resources>>,
 }
 impl Scene {
     pub fn clear_frame(&mut self) {
@@ -53,6 +78,7 @@ impl Scene {
         self.scissor_stack.clear();
         self.camera = None;
         self.camera_stack.clear();
+        self.active_texture = None;
     }
     pub fn push_geometry(&mut self, mut vertices: Vec<Vertex>) -> Result<(), SceneGeometryError> {
         if vertices.is_empty() {
@@ -72,7 +98,9 @@ impl Scene {
         self.vertices.extend(vertices);
         let end = self.vertices.len() as u32;
         if let Some(last) = self.batches.last_mut() {
-            if last.end == start && last.blend == self.blend && last.scissor == self.scissor {
+            if last.end == start
+                && last.same_state(self.blend, self.scissor, self.active_texture.as_ref())
+            {
                 last.end = end;
                 return Ok(());
             }
@@ -82,6 +110,12 @@ impl Scene {
             end,
             blend: self.blend,
             scissor: self.scissor,
+            texture: self.active_texture.as_ref().map(|t| t.data.clone()),
+            filter: self
+                .active_texture
+                .as_ref()
+                .map_or(Filter::Linear, |t| t.filter),
+            wrap: self.active_texture.as_ref().map_or(Wrap::Clamp, |t| t.wrap),
         });
         Ok(())
     }
@@ -373,6 +407,8 @@ mod render_state_tests {
             scissor_stack: Vec::new(),
             camera: None,
             camera_stack: Vec::new(),
+            active_texture: None,
+            resources: std::rc::Rc::new(std::cell::RefCell::new(Resources::default())),
         };
         let v = crate::geometry::rectangle(0., 0., 1., 1., Color::WHITE).unwrap();
         scene.push_geometry(v.clone()).unwrap();
@@ -432,6 +468,8 @@ mod render_state_tests {
             scissor_stack: Vec::new(),
             camera: None,
             camera_stack: Vec::new(),
+            active_texture: None,
+            resources: std::rc::Rc::new(std::cell::RefCell::new(Resources::default())),
         };
         let first = Camera2D::new([0., 0.], [10., 20.], 0., 1.).unwrap();
         let second = Camera2D::new([0., 0.], [30., 40.], 0., 1.).unwrap();
@@ -470,6 +508,52 @@ mod render_state_tests {
         assert!(scene.camera.is_none());
         assert!(scene.camera_stack.is_empty());
     }
+    #[test]
+    fn texture_state_batches_in_order_and_uses_camera_transform() {
+        let mut scene = Scene {
+            title: String::new(),
+            width: 100,
+            height: 100,
+            background: Color::BLACK,
+            vertices: Vec::new(),
+            batches: Vec::new(),
+            blend: BlendMode::Alpha,
+            line_width: 1.,
+            scissor: None,
+            scissor_stack: Vec::new(),
+            camera: None,
+            camera_stack: Vec::new(),
+            active_texture: None,
+            resources: std::rc::Rc::new(std::cell::RefCell::new(Resources::default())),
+        };
+        let image = scene
+            .resources
+            .borrow_mut()
+            .create_image(2, 2, Color::WHITE)
+            .unwrap();
+        let t1 = scene.resources.borrow_mut().create_texture(image).unwrap();
+        let t2 = scene.resources.borrow_mut().create_texture(image).unwrap();
+        let one = scene.resources.borrow().texture(t1).unwrap().clone();
+        let two = scene.resources.borrow().texture(t2).unwrap().clone();
+        let rect = crate::geometry::rectangle(0., 0., 2., 2., Color::WHITE).unwrap();
+        scene.active_texture = Some(one.clone());
+        scene.push_geometry(rect.clone()).unwrap();
+        scene.push_geometry(rect.clone()).unwrap();
+        scene.active_texture = Some(two);
+        scene.push_geometry(rect.clone()).unwrap();
+        let camera = Camera2D::new([0., 0.], [5., 6.], 0., 1.).unwrap();
+        scene.begin_camera(camera);
+        scene.active_texture = Some(one);
+        scene.push_geometry(rect).unwrap();
+        assert_eq!(scene.batches.len(), 3);
+        assert_eq!(scene.batches[0].start, 0);
+        assert_eq!(scene.batches[0].end, 12);
+        assert_ne!(
+            scene.batches[0].texture.as_ref().unwrap().identity,
+            scene.batches[1].texture.as_ref().unwrap().identity
+        );
+        assert_eq!(scene.vertices[18].position, [5., 6.]);
+    }
 }
 struct Gpu {
     _instance: wgpu::Instance,
@@ -483,6 +567,94 @@ struct Gpu {
     vertex_buffer: Option<wgpu::Buffer>,
     vertex_capacity: u64,
     staging: Vec<Vertex>,
+    texture_layout: wgpu::BindGroupLayout,
+    textures: std::collections::HashMap<(u64, Filter, Wrap), GpuTexture>,
+    white: GpuTexture,
+}
+struct GpuTexture {
+    _texture: wgpu::Texture,
+    bind_group: wgpu::BindGroup,
+}
+fn make_gpu_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    layout: &wgpu::BindGroupLayout,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    filter: Filter,
+    wrap: Wrap,
+) -> GpuTexture {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("A2D RGBA8 texture"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        pixels,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(width * 4),
+            rows_per_image: Some(height),
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    let view = texture.create_view(&Default::default());
+    let address = match wrap {
+        Wrap::Clamp => wgpu::AddressMode::ClampToEdge,
+        Wrap::Repeat => wgpu::AddressMode::Repeat,
+        Wrap::Mirror => wgpu::AddressMode::MirrorRepeat,
+    };
+    let mode = match filter {
+        Filter::Nearest => wgpu::FilterMode::Nearest,
+        Filter::Linear => wgpu::FilterMode::Linear,
+    };
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        address_mode_u: address,
+        address_mode_v: address,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: mode,
+        min_filter: mode,
+        mipmap_filter: wgpu::FilterMode::Nearest,
+        ..Default::default()
+    });
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("A2D texture bind group"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&sampler),
+            },
+        ],
+    });
+    GpuTexture {
+        _texture: texture,
+        bind_group,
+    }
 }
 impl Gpu {
     async fn new(window: Arc<Window>) -> Result<Self, AppError> {
@@ -520,10 +692,31 @@ impl Gpu {
                 window_size.height.max(1),
             )
             .ok_or_else(|| AppError::Gpu("surface has no supported configuration".into()))?;
-        let shader=device.create_shader_module(wgpu::ShaderModuleDescriptor{label:Some("A2D 2D shader"),source:wgpu::ShaderSource::Wgsl("struct V{@location(0) p:vec2<f32>,@location(1) c:vec4<f32>};struct O{@builtin(position) p:vec4<f32>,@location(0) c:vec4<f32>};@vertex fn vs(v:V)->O{var o:O;o.p=vec4<f32>(v.p,0.0,1.0);o.c=v.c;return o;}@fragment fn fs(v:O)->@location(0) vec4<f32>{return v.c;}".into())});
+        let shader=device.create_shader_module(wgpu::ShaderModuleDescriptor{label:Some("A2D 2D texture shader"),source:wgpu::ShaderSource::Wgsl("struct V{@location(0) p:vec2<f32>,@location(1) uv:vec2<f32>,@location(2) c:vec4<f32>};struct O{@builtin(position) p:vec4<f32>,@location(0) uv:vec2<f32>,@location(1) c:vec4<f32>};@group(0) @binding(0) var tex:texture_2d<f32>;@group(0) @binding(1) var samp:sampler;@vertex fn vs(v:V)->O{var o:O;o.p=vec4<f32>(v.p,0.0,1.0);o.uv=v.uv;o.c=v.c;return o;}@fragment fn fs(v:O)->@location(0) vec4<f32>{return textureSample(tex,samp,v.uv)*v.c;}".into())});
+        let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("A2D texture layout"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("A2D layout"),
-            bind_group_layouts: &[],
+            bind_group_layouts: &[&texture_layout],
             push_constant_ranges: &[],
         });
         let make_pipeline = |label, blend| {
@@ -537,7 +730,7 @@ impl Gpu {
                     buffers: &[wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<Vertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x4],
+                        attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x2,2=>Float32x4],
                     }],
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -575,6 +768,16 @@ impl Gpu {
             }),
         );
         let opaque_pipeline = make_pipeline("A2D opaque pipeline", None);
+        let white = make_gpu_texture(
+            &device,
+            &queue,
+            &texture_layout,
+            1,
+            1,
+            &[255, 255, 255, 255],
+            Filter::Nearest,
+            Wrap::Clamp,
+        );
         let g = Self {
             _instance: instance,
             surface,
@@ -587,6 +790,9 @@ impl Gpu {
             vertex_buffer: None,
             vertex_capacity: 0,
             staging: Vec::new(),
+            texture_layout,
+            textures: std::collections::HashMap::new(),
+            white,
         };
         g.surface.configure(&g.device, &g.config);
         Ok(g)
@@ -609,6 +815,30 @@ impl Gpu {
             Err(e) => return Err(AppError::Gpu(e.to_string())),
         };
         let view = frame.texture.create_view(&Default::default());
+        for batch in &s.batches {
+            if let Some(texture) = &batch.texture {
+                let key = (texture.identity, batch.filter, batch.wrap);
+                if !self.textures.contains_key(&key) {
+                    let gpu = make_gpu_texture(
+                        &self.device,
+                        &self.queue,
+                        &self.texture_layout,
+                        texture.width,
+                        texture.height,
+                        &texture.pixels,
+                        batch.filter,
+                        batch.wrap,
+                    );
+                    self.textures.insert(key, gpu);
+                }
+            }
+        }
+        let alive: std::collections::HashSet<u64> = s
+            .batches
+            .iter()
+            .filter_map(|b| b.texture.as_ref().map(|t| t.identity))
+            .collect();
+        self.textures.retain(|(id, _, _), _| alive.contains(id));
         self.staging.clear();
         let logical_width = self.config.width as f32 / scale.max(0.01) as f32;
         let logical_height = self.config.height as f32 / scale.max(0.01) as f32;
@@ -617,6 +847,7 @@ impl Gpu {
                 v.position[0] * 2.0 / logical_width - 1.0,
                 1.0 - v.position[1] * 2.0 / logical_height,
             ],
+            uv: v.uv,
             color: v.color,
         }));
         if !self.staging.is_empty() {
@@ -674,6 +905,12 @@ impl Gpu {
                         continue;
                     }
                     pass.set_scissor_rect(x, y, w, h);
+                    let bind = if let Some(texture) = &batch.texture {
+                        &self.textures[&(texture.identity, batch.filter, batch.wrap)].bind_group
+                    } else {
+                        &self.white.bind_group
+                    };
+                    pass.set_bind_group(0, bind, &[]);
                     pass.draw(batch.start..batch.end, 0..1);
                 }
             }

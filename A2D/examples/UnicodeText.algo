@@ -1,0 +1,36 @@
+Importer "A2D.algoxh"
+
+Algorithme UnicodeText
+Variables
+    window: Window
+    latinFont: Font
+    arabicFont: Font
+    background: Color
+    foreground: Color
+    accent: Color
+Procedure Init()
+Debut
+    latinFont = LoadFont("assets/NotoSans-Regular.ttf")
+    arabicFont = LoadFont("assets/NotoSansArabic.ttf")
+    SetDefaultFont(latinFont)
+    background = CreateColor(24, 29, 43, 255)
+    foreground = CreateColor(240, 244, 255, 255)
+    accent = CreateColor(128, 204, 255, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawTextEx(latinFont, "Latin: café, naïve, Ångström, and é.", CreateVector(28, 32), 25, 0, 4, foreground)
+    DrawTextWrapped(arabicFont, "العربية: مرحباً بالعالم — حروف متصلة واتجاه من اليمين إلى اليسار.", CreateVector(28, 104), 28, 560, 0, 8, accent)
+    DrawTextWrapped(latinFont, "Mixed direction: English (42) — العربية (مرحبا) — end. Combining marks: é, ñ.", CreateVector(28, 240), 24, 560, 0, 10, foreground)
+    DrawText("Unicode is shaped as text, not rendered character by character.", CreateVector(28, 390), 19, accent)
+Fin
+Debut
+    window = CreateWindow("A2D Unicode Text", 840, 480)
+    Run()
+    UnloadFont(arabicFont)
+    UnloadFont(latinFont)
+Fin

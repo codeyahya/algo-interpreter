@@ -1,0 +1,44 @@
+Importer "A2D.algoxh"
+
+Algorithme Textures
+Variables
+    window: Window
+    texture: Texture
+    image: Image
+    background: Color
+    white: Color
+    tint: Color
+    rectangle: Rectangle
+    position: Vector2
+Procedure Init()
+Debut
+    background = CreateColor(25, 31, 46, 255)
+    white = CreateColor(255, 255, 255, 255)
+    tint = CreateColor(180, 220, 255, 220)
+    image = LoadImage("assets/sprites.png")
+    texture = LoadTextureFromImage(image)
+    rectangle = CreateRectangle(0, 0, 64, 64)
+    position = CreateVector(100, 100)
+    SetTextureFilter(texture, FilterNearest)
+    SetTextureWrap(texture, WrapClamp)
+    SetImageColor(image, 16, 16, CreateColor(255, 255, 0, 255))
+    UpdateTexture(texture, image)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawTexture(texture, 50, 50, white)
+    DrawTextureEx(texture, CreateVector(180, 70), 18, 2, tint)
+    DrawTexturePro(texture, rectangle, CreateRectangle(300, 80, 128, 128), CreateVector(64, 64), -12, tint)
+    SetTextureFilter(texture, FilterLinear)
+    DrawTexture(texture, 80, 230, white)
+Fin
+Debut
+    window = CreateWindow("A2D Textures", 500, 400)
+    Run()
+    UnloadTexture(texture)
+    UnloadImage(image)
+Fin
