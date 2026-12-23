@@ -13,6 +13,14 @@ cargo run -- code_examples/Condition.algo
 cargo run -- --check code_examples/Condition.algo
 ```
 
+## Aserve HTTP framework
+
+Aserve is developed as a separate framework crate. Install its host with
+`cargo install --path aserve`, then run an imported Algo application with
+`aserve run server.algo`. See the [Aserve guide](aserve/README.md) for routes, handlers,
+request/response data, JSON, and complete examples. Ordinary Algo files still run with the
+existing `algo` CLI without a project manifest.
+
 ## Examples
 
 ### Conditional
@@ -262,4 +270,7 @@ Release executables do not require Rust, Cargo, or another development toolchain
 
 The Rust library exports `parse_source`, `analyze_source`, `execute_source_with_io`,
 `Lexer`, `Parser`, `ExecutionOutput`, and `IOHandler`. Implement `IOHandler` for IDE or
-custom input/output integration.
+custom input/output integration. Embedding applications can register native functions and
+synchronous Algo callbacks with `NativeRegistry` and `execute_with_native_registry`; see the
+[native interoperability guide](docs/native-interoperability.md) for the lifecycle, ownership,
+and threading rules.

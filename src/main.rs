@@ -1,6 +1,14 @@
+use algo::framework::{FrameworkConfigLayer, FrameworkEnvironment};
 use algo::source_positions::LineIndex;
-use algo::{Diagnostic, execute_in_directory, modules::load_program, semantic::analyze};
-use std::{collections::HashMap, env, fs, path::Path};
+use algo::{
+    Diagnostic, execute_in_directory, modules::load_program_with_frameworks,
+    semantic::analyze_with_native_signatures,
+};
+use std::{
+    collections::HashMap,
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 enum DiagnosticsFormat {
     Human,
@@ -10,6 +18,8 @@ struct CliOptions {
     check_only: bool,
     quiet: bool,
     diagnostics_format: DiagnosticsFormat,
+    import_roots: Vec<PathBuf>,
+    manifest_paths: Vec<PathBuf>,
     source_path: Option<String>,
 }
 
@@ -28,8 +38,13 @@ fn main() {
     let first = args[1].as_str();
     // A real .algo file always retains standalone dispatch, even if its basename matches a command.
     if Path::new(first).is_file()
-        || matches!(first, "--check" | "--quiet" | "--diagnostics-format")
+        || matches!(
+            first,
+            "--check" | "--quiet" | "--diagnostics-format" | "--import-root" | "--native-manifest"
+        )
         || first.starts_with("--diagnostics-format=")
+        || first.starts_with("--import-root=")
+        || first.starts_with("--native-manifest=")
     {
         standalone(&args[1..]);
         return;
@@ -97,6 +112,7 @@ fn project_source(command: &str, argument: Option<&str>, cwd: &Path) -> Result<(
         command == "check",
         Some(&project.root),
         DiagnosticsFormat::Human,
+        None,
     )
     .map_err(|_| "Source validation or execution failed; see diagnostics above".to_string())
 }
@@ -129,12 +145,21 @@ fn standalone(args: &[String]) {
             std::process::exit(1);
         }
     };
+    let explicit = if options.import_roots.is_empty() && options.manifest_paths.is_empty() {
+        None
+    } else {
+        Some(FrameworkConfigLayer {
+            import_roots: options.import_roots,
+            manifest_paths: options.manifest_paths,
+        })
+    };
     if let Err(()) = run(
         &source,
         path,
         options.check_only,
         None,
         options.diagnostics_format,
+        explicit,
     ) {
         std::process::exit(1);
     }
@@ -145,6 +170,8 @@ fn parse_arguments(args: &[String]) -> Result<CliOptions, String> {
     let mut check_only = false;
     let mut quiet = false;
     let mut diagnostics_format = DiagnosticsFormat::Human;
+    let mut import_roots = Vec::new();
+    let mut manifest_paths = Vec::new();
     let mut source_path = None;
     let mut index = 0;
     while index < args.len() {
@@ -165,6 +192,28 @@ fn parse_arguments(args: &[String]) -> Result<CliOptions, String> {
                 diagnostics_format =
                     parse_format(value.trim_start_matches("--diagnostics-format="))?
             }
+            "--import-root" => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or("--import-root requires a directory path")?;
+                import_roots.push(PathBuf::from(value));
+            }
+            value if value.starts_with("--import-root=") => {
+                import_roots.push(PathBuf::from(value.trim_start_matches("--import-root=")));
+            }
+            "--native-manifest" => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or("--native-manifest requires a manifest JSON path")?;
+                manifest_paths.push(PathBuf::from(value));
+            }
+            value if value.starts_with("--native-manifest=") => {
+                manifest_paths.push(PathBuf::from(
+                    value.trim_start_matches("--native-manifest="),
+                ));
+            }
             value if value.starts_with('-') => return Err(format!("unknown option '{value}'")),
             value => {
                 if source_path.replace(value.to_string()).is_some() {
@@ -178,6 +227,8 @@ fn parse_arguments(args: &[String]) -> Result<CliOptions, String> {
         check_only,
         quiet,
         diagnostics_format,
+        import_roots,
+        manifest_paths,
         source_path,
     })
 }
@@ -195,11 +246,21 @@ fn run(
     check_only: bool,
     working_directory: Option<&Path>,
     format: DiagnosticsFormat,
+    explicit_frameworks: Option<FrameworkConfigLayer>,
 ) -> Result<(), ()> {
     let result = (|| -> Result<(), Vec<Diagnostic>> {
-        let loaded = load_program(Path::new(path)).map_err(|d| vec![d])?;
+        let entry_path = Path::new(path);
+        let frameworks = FrameworkEnvironment::discover(Some(entry_path), explicit_frameworks);
+        if matches!(format, DiagnosticsFormat::Human) {
+            for warning in &frameworks.warnings {
+                eprintln!("Warning: {warning}");
+            }
+        }
+        let loaded = load_program_with_frameworks(entry_path, &frameworks).map_err(|d| vec![d])?;
         let program = &loaded.program;
-        let mut diagnostics = analyze(program);
+        let active_signatures =
+            frameworks.active_signatures_for(Some(entry_path), &loaded.import_graph);
+        let mut diagnostics = analyze_with_native_signatures(program, &active_signatures);
         for diagnostic in &mut diagnostics {
             if let Some(file) = loaded.sources.get(diagnostic.span.source_id as usize) {
                 diagnostic.filename = Some(file.path.display().to_string());

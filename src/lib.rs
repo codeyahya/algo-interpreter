@@ -1,8 +1,10 @@
+pub mod algoxh;
 pub mod ast;
 pub mod builtins;
 pub mod cli;
 pub mod diagnostics;
 pub mod files;
+pub mod framework;
 pub mod interpreter;
 pub mod lexer;
 pub mod lsp;
@@ -14,8 +16,10 @@ pub mod types;
 
 pub use diagnostics::Diagnostic;
 pub use interpreter::{
-    ExecutionOutput, IOHandler, execute, execute_in_directory, execute_with_io,
-    execute_with_io_in_directory,
+    ExecutionOutput, IOHandler, MANIFEST_SCHEMA_VERSION, NativeContext, NativeManifestEntry,
+    NativeMetadata, NativeModuleManifest, NativeRegistry, NativeSignature, execute,
+    execute_in_directory, execute_with_io, execute_with_io_in_directory,
+    execute_with_native_registry,
 };
 
 use lexer::Lexer;

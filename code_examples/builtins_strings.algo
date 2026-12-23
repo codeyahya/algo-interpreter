@@ -7,4 +7,5 @@ Debut
     Ecrire(position("xyz", "Bonjour"))  // 0
     Ecrire(MAJUS("bonjour"))         // BONJOUR
     Ecrire(Minus("BONJOUR"))         // bonjour
+    Ecrire(5 # 5)
 Fin

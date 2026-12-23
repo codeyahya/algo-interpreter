@@ -255,7 +255,7 @@ Debut
             compteurAlertes = compteurAlertes + 1
             Ecrire("Review required :", missions[i].identifiant)
         FinSi
-    FinPour
+    FinPour 
     budgetTotal = sommeBudgets
     budgetMoyen = budgetTotal / nombreMissions
     Ecrire("Active missions :", compteurActives)

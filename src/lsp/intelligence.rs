@@ -5,13 +5,16 @@
 
 use crate::{
     ast, builtins,
+    interpreter::NativeManifestEntry,
     lexer::{KEYWORDS, Lexer, Span, Token, TokenKind},
+    modules::{ImportedModuleData, SourceFile},
     parser::Parser,
     source_positions::{LineIndex, SourcePosition},
     types::DeclaredType,
 };
-use lsp_types::Position;
+use lsp_types::{Position, Url};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -29,8 +32,10 @@ struct Symbol {
     kind: Kind,
     detail: String,
     span: Span,
+    source_index: Option<usize>,
     scope: Option<(usize, usize)>,
     signature: Option<Signature>,
+    doc: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -39,45 +44,110 @@ struct Signature {
     parameters: Vec<String>,
 }
 
+struct ExternalSource {
+    uri: Option<String>,
+    line_index: LineIndex,
+}
+
 pub(super) struct Index<'a> {
     source: &'a str,
     line_index: LineIndex,
     tokens: Vec<Token>,
     symbols: Vec<Symbol>,
+    external_sources: Vec<ExternalSource>,
     function_regions: Vec<(String, usize, usize)>,
     reliable: bool,
 }
 
 impl<'a> Index<'a> {
+    #[cfg(test)]
+    #[allow(dead_code)]
     pub(super) fn new(source: &'a str) -> Self {
+        Self::with_context(source, &[], &[], false, &[])
+    }
+
+    pub(super) fn with_context(
+        source: &'a str,
+        imported: &[ImportedModuleData],
+        sources: &[SourceFile],
+        allow_fragment: bool,
+        active_natives: &[NativeManifestEntry],
+    ) -> Self {
         let lexed = Lexer::new(source).tokenize_recovering();
         let tokens = lexed.tokens.clone();
-        let parsed = Parser::parse_lexed_recovering(lexed, false);
-        let reliable = parsed.diagnostics.is_empty();
-        // The partial AST is intentionally used for editor discovery only. It cannot escape
-        // this module or enter interpretation.
-        let program = parsed.program().clone();
+        let imported_programs: Vec<ast::Program> =
+            imported.iter().map(|item| item.program.clone()).collect();
+        let (program, reliable) = if !lexed.diagnostics.is_empty() {
+            (
+                ast::Program {
+                    name: String::new(),
+                    imports: Vec::new(),
+                    constants: Vec::new(),
+                    type_declarations: Vec::new(),
+                    struct_declarations: Vec::new(),
+                    variables: Vec::new(),
+                    procedures: Vec::new(),
+                    functions: Vec::new(),
+                    statements: Vec::new(),
+                },
+                false,
+            )
+        } else {
+            let parser = Parser::new(lexed.tokens).with_known_types(&imported_programs);
+            let parsed = if allow_fragment {
+                parser.parse_module_recovering()
+            } else {
+                parser.parse_recovering()
+            };
+            let reliable = parsed.diagnostics.is_empty();
+            // The partial AST is intentionally used for editor discovery only. It cannot escape
+            // this module or enter interpretation.
+            (parsed.program().clone(), reliable)
+        };
         let mut this = Self {
             source,
             line_index: LineIndex::new(source),
             tokens,
             symbols: Vec::new(),
+            external_sources: Vec::new(),
             function_regions: Vec::new(),
             reliable,
         };
+        let source_text_by_id: HashMap<u32, &SourceFile> =
+            sources.iter().map(|file| (file.id, file)).collect();
+        for module in imported {
+            let ext_idx = this.external_sources.len() + 1;
+            let uri = if module.is_virtual {
+                None
+            } else {
+                Url::from_file_path(&module.path)
+                    .ok()
+                    .map(|u| u.to_string())
+            };
+            let line_index = source_text_by_id
+                .get(&module.source_id)
+                .map(|file| LineIndex::new(&file.text))
+                .unwrap_or_else(|| LineIndex::new(""));
+            this.external_sources
+                .push(ExternalSource { uri, line_index });
+            this.index_imported_program(&module.program, ext_idx);
+        }
         this.index_program(&program);
+        this.index_native_entries(active_natives);
         this
     }
 
-    fn index_program(&mut self, program: &ast::Program) {
+    fn index_imported_program(&mut self, program: &ast::Program, ext_idx: usize) {
         for constant in &program.constants {
             self.symbols.push(Symbol {
                 name: constant.name.clone(),
                 kind: Kind::Constant,
-                detail: format!("constant = {}", expression_text(&constant.value)),
+                detail: "imported constant".into(),
                 span: constant.span,
+                source_index: Some(ext_idx),
                 scope: None,
                 signature: None,
+                doc: None,
             });
         }
         for declaration in &program.variables {
@@ -87,8 +157,10 @@ impl<'a> Index<'a> {
                     kind: Kind::Variable,
                     detail: type_text(&declaration.type_name),
                     span: name.span,
+                    source_index: Some(ext_idx),
                     scope: None,
                     signature: None,
+                    doc: None,
                 });
             }
         }
@@ -98,18 +170,166 @@ impl<'a> Index<'a> {
                 kind: Kind::Type,
                 detail: format!("type: tableau de {}", declaration.array_type.element_type),
                 span: declaration.span,
+                source_index: Some(ext_idx),
                 scope: None,
                 signature: None,
+                doc: None,
             });
         }
         for declaration in &program.struct_declarations {
+            let fields = declaration
+                .fields
+                .iter()
+                .map(|f| format!("{}: {}", f.name, type_text(&f.type_name)))
+                .collect::<Vec<_>>()
+                .join(", ");
             self.symbols.push(Symbol {
                 name: declaration.name.clone(),
                 kind: Kind::Type,
-                detail: "structure type".into(),
+                detail: if fields.is_empty() {
+                    "structure type".into()
+                } else {
+                    format!("Struct {{ {fields} }}")
+                },
                 span: declaration.span,
+                source_index: Some(ext_idx),
                 scope: None,
                 signature: None,
+                doc: None,
+            });
+        }
+        for procedure in &program.procedures {
+            let params_label: Vec<String> = procedure
+                .parameters
+                .iter()
+                .map(|p| format!("{}: {}", p.name, type_text(&p.type_name)))
+                .collect();
+            let label = format!("Procedure {}({})", procedure.name, params_label.join(", "));
+            self.symbols.push(Symbol {
+                name: procedure.name.clone(),
+                kind: Kind::Procedure,
+                detail: label.clone(),
+                span: procedure.span,
+                source_index: Some(ext_idx),
+                scope: None,
+                signature: Some(Signature {
+                    label,
+                    parameters: params_label,
+                }),
+                doc: None,
+            });
+        }
+        for function in &program.functions {
+            let params_label: Vec<String> = function
+                .parameters
+                .iter()
+                .map(|p| format!("{}: {}", p.name, type_text(&p.type_name)))
+                .collect();
+            let label = format!(
+                "Fonction {}({}): {}",
+                function.name,
+                params_label.join(", "),
+                type_text(&function.return_type)
+            );
+            self.symbols.push(Symbol {
+                name: function.name.clone(),
+                kind: Kind::Function,
+                detail: label.clone(),
+                span: function.span,
+                source_index: Some(ext_idx),
+                scope: None,
+                signature: Some(Signature {
+                    label,
+                    parameters: params_label,
+                }),
+                doc: None,
+            });
+        }
+    }
+
+    fn index_native_entries(&mut self, entries: &[NativeManifestEntry]) {
+        for entry in entries {
+            let label = entry.display_signature();
+            let kind = if entry.signature.return_type.is_some() {
+                Kind::Function
+            } else {
+                Kind::Procedure
+            };
+            self.symbols.push(Symbol {
+                name: entry.signature.name.clone(),
+                kind,
+                detail: label.clone(),
+                span: Span::new(0, 0),
+                source_index: None,
+                scope: None,
+                signature: Some(Signature {
+                    label,
+                    parameters: entry.parameter_labels(),
+                }),
+                doc: entry.doc.clone(),
+            });
+        }
+    }
+
+    fn index_program(&mut self, program: &ast::Program) {
+        for constant in &program.constants {
+            self.symbols.push(Symbol {
+                name: constant.name.clone(),
+                kind: Kind::Constant,
+                detail: format!("constant = {}", expression_text(&constant.value)),
+                span: constant.span,
+                source_index: Some(0),
+                scope: None,
+                signature: None,
+                doc: None,
+            });
+        }
+        for declaration in &program.variables {
+            for name in &declaration.names {
+                self.symbols.push(Symbol {
+                    name: name.name.clone(),
+                    kind: Kind::Variable,
+                    detail: type_text(&declaration.type_name),
+                    span: name.span,
+                    source_index: Some(0),
+                    scope: None,
+                    signature: None,
+                    doc: None,
+                });
+            }
+        }
+        for declaration in &program.type_declarations {
+            self.symbols.push(Symbol {
+                name: declaration.name.clone(),
+                kind: Kind::Type,
+                detail: format!("type: tableau de {}", declaration.array_type.element_type),
+                span: declaration.span,
+                source_index: Some(0),
+                scope: None,
+                signature: None,
+                doc: None,
+            });
+        }
+        for declaration in &program.struct_declarations {
+            let fields = declaration
+                .fields
+                .iter()
+                .map(|f| format!("{}: {}", f.name, type_text(&f.type_name)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.symbols.push(Symbol {
+                name: declaration.name.clone(),
+                kind: Kind::Type,
+                detail: if fields.is_empty() {
+                    "structure type".into()
+                } else {
+                    format!("Struct {{ {fields} }}")
+                },
+                span: declaration.span,
+                source_index: Some(0),
+                scope: None,
+                signature: None,
+                doc: None,
             });
         }
 
@@ -200,8 +420,10 @@ impl<'a> Index<'a> {
                 },
                 detail: signature.label.clone(),
                 span: name_span,
+                source_index: Some(0),
                 scope: None,
                 signature: Some(signature),
+                doc: None,
             });
             for (param, ty, span) in params {
                 self.symbols.push(Symbol {
@@ -209,8 +431,10 @@ impl<'a> Index<'a> {
                     kind: Kind::Parameter,
                     detail: ty,
                     span,
+                    source_index: Some(0),
                     scope: Some(scope),
                     signature: None,
+                    doc: None,
                 });
             }
             for (local, ty, span) in locals {
@@ -219,8 +443,10 @@ impl<'a> Index<'a> {
                     kind: Kind::Variable,
                     detail: ty,
                     span,
+                    source_index: Some(0),
                     scope: Some(scope),
                     signature: None,
+                    doc: None,
                 });
             }
             self.index_for_loops(&body, Some(scope));
@@ -263,8 +489,10 @@ impl<'a> Index<'a> {
                                 kind: Kind::Variable,
                                 detail: "entier (loop variable)".into(),
                                 span: name.span,
+                                source_index: Some(0),
                                 scope: Some((span.start, end)),
                                 signature: None,
+                                doc: None,
                             });
                         }
                     }
@@ -499,11 +727,15 @@ impl<'a> Index<'a> {
             return builtin_type_hover(token, self.range(token.span));
         }
         if let Some(symbol) = self.resolve(token) {
-            let contents = symbol
+            let mut contents = symbol
                 .signature
                 .as_ref()
                 .map(|s| format!("```algo\n{}\n```", s.label))
                 .unwrap_or_else(|| format!("```algo\n{}: {}\n```", symbol.name, symbol.detail));
+            if let Some(doc) = symbol.doc.as_deref().filter(|d| !d.trim().is_empty()) {
+                contents.push_str("\n\n");
+                contents.push_str(doc);
+            }
             return Some(
                 json!({"contents": {"kind":"markdown", "value": contents}, "range": self.range(token.span)}),
             );
@@ -517,7 +749,20 @@ impl<'a> Index<'a> {
         }
         let token = self.token_at(self.byte(position))?;
         let symbol = self.resolve(token)?;
-        Some(json!({"uri":uri,"range":self.range(symbol.span)}))
+        let source_index = symbol.source_index?;
+        if source_index == 0 {
+            return Some(json!({"uri":uri,"range":self.range(symbol.span)}));
+        }
+        let external = self.external_sources.get(source_index - 1)?;
+        let external_uri = external.uri.as_deref()?;
+        let range = external.line_index.span_to_range(symbol.span);
+        Some(json!({
+            "uri": external_uri,
+            "range": {
+                "start": {"line": range.start.line, "character": range.start.character},
+                "end": {"line": range.end.line, "character": range.end.character}
+            }
+        }))
     }
 
     pub(super) fn references(
@@ -535,14 +780,19 @@ impl<'a> Index<'a> {
         let Some(target) = self.resolve(token) else {
             return Vec::new();
         };
-        let target_key = (target.name.clone(), target.kind, target.span.start);
+        let target_key = (
+            target.name.clone(),
+            target.kind,
+            target.source_index,
+            target.span.start,
+        );
         let mut results = Vec::new();
-        if include_declaration {
+        if include_declaration && target.source_index == Some(0) {
             results.push(json!({"uri":uri,"range":self.range(target.span)}));
         }
         for token in &self.tokens {
             if token.kind != TokenKind::Identifier
-                || token.span.start == target.span.start
+                || (target.source_index == Some(0) && token.span.start == target.span.start)
                 || (if target.kind == Kind::Type {
                     !token.text.eq_ignore_ascii_case(&target.name)
                 } else {
@@ -554,7 +804,8 @@ impl<'a> Index<'a> {
             if self.resolve(token).is_some_and(|symbol| {
                 symbol.name == target_key.0
                     && symbol.kind == target_key.1
-                    && symbol.span.start == target_key.2
+                    && symbol.source_index == target_key.2
+                    && symbol.span.start == target_key.3
             }) {
                 results.push(json!({"uri":uri,"range":self.range(token.span)}));
             }
@@ -605,8 +856,17 @@ impl<'a> Index<'a> {
         let (name, active) = stack.last()?;
         let user_signature = self
             .unique(self.symbols.iter().filter(|symbol| {
-                symbol.name == *name && matches!(symbol.kind, Kind::Function | Kind::Procedure)
+                symbol.source_index.is_some()
+                    && symbol.name == *name
+                    && matches!(symbol.kind, Kind::Function | Kind::Procedure)
             }))
+            .or_else(|| {
+                self.symbols.iter().find(|symbol| {
+                    symbol.source_index.is_none()
+                        && symbol.name.eq_ignore_ascii_case(name)
+                        && matches!(symbol.kind, Kind::Function | Kind::Procedure)
+                })
+            })
             .and_then(|symbol| symbol.signature.clone());
         let signatures = user_signature
             .map(|signature| vec![signature])
@@ -664,11 +924,11 @@ impl<'a> Index<'a> {
     }
 
     fn resolve(&self, token: &Token) -> Option<&Symbol> {
-        if let Some(declaration) = self
-            .symbols
-            .iter()
-            .find(|symbol| symbol.span.start == token.span.start && symbol.name == token.text)
-        {
+        if let Some(declaration) = self.symbols.iter().find(|symbol| {
+            symbol.source_index == Some(0)
+                && symbol.span.start == token.span.start
+                && symbol.name == token.text
+        }) {
             return Some(declaration);
         }
         let byte = token.span.start;
@@ -676,9 +936,19 @@ impl<'a> Index<'a> {
             candidate.span.start >= token.span.end && candidate.kind != TokenKind::Newline
         });
         if next.is_some_and(|candidate| candidate.kind == TokenKind::LeftParen) {
-            return self.unique(self.symbols.iter().filter(|symbol| {
-                symbol.name == token.text && matches!(symbol.kind, Kind::Function | Kind::Procedure)
-            }));
+            return self
+                .unique(self.symbols.iter().filter(|symbol| {
+                    symbol.source_index.is_some()
+                        && symbol.name == token.text
+                        && matches!(symbol.kind, Kind::Function | Kind::Procedure)
+                }))
+                .or_else(|| {
+                    self.symbols.iter().find(|symbol| {
+                        symbol.source_index.is_none()
+                            && symbol.name.eq_ignore_ascii_case(&token.text)
+                            && matches!(symbol.kind, Kind::Function | Kind::Procedure)
+                    })
+                });
         }
         let previous = self.tokens.iter().rev().find(|candidate| {
             candidate.span.end <= token.span.start && candidate.kind != TokenKind::Newline
@@ -760,7 +1030,9 @@ impl<'a> Index<'a> {
 
     fn unique<'b>(&'b self, mut symbols: impl Iterator<Item = &'b Symbol>) -> Option<&'b Symbol> {
         let first = symbols.next()?;
-        if symbols.any(|symbol| symbol.span.start != first.span.start) {
+        if symbols.any(|symbol| {
+            symbol.source_index != first.source_index || symbol.span.start != first.span.start
+        }) {
             None
         } else {
             Some(first)

@@ -8,8 +8,6 @@ variables
     t: tab
     index: entier
 
-
-
 procedure DrawBoard(t: tab) 
 variables
 debut 

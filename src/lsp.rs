@@ -3,8 +3,12 @@
 use crate::{
     diagnostics::{
         Diagnostic as AlgoDiagnostic, DiagnosticPhase, DiagnosticSeverity as AlgoSeverity,
+        RelatedInformation,
     },
+    framework::{FrameworkConfigLayer, FrameworkEnvironment},
+    interpreter::NativeManifestEntry,
     lexer::Lexer,
+    modules::{self, ImportedModuleData, SourceFile},
     parser::Parser,
     semantic,
     source_positions::LineIndex,
@@ -14,7 +18,7 @@ use lsp_types::{
     Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, NumberOrString,
     Position, PublishDiagnosticsParams, Range, TextDocumentSyncKind, Url,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, fs, path::PathBuf};
 
 mod intelligence;
 
@@ -33,6 +37,7 @@ pub enum ExitStatus {
 /// Run the synchronous protocol loop on an established LSP connection.
 pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Error + Send + Sync>> {
     let mut documents: HashMap<Url, Document> = HashMap::new();
+    let mut framework_config: Option<FrameworkConfigLayer> = None;
     let mut initialized = false;
     let mut shutdown = false;
     for message in &connection.receiver {
@@ -43,6 +48,17 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
                         Response::new_err(request.id, -32600, "Already initialized".into());
                     connection.sender.send(response.into())?;
                     continue;
+                }
+                if let Some(options) = request.params.get("initializationOptions") {
+                    let (layer, warnings) = FrameworkEnvironment::layer_from_lsp_options(options);
+                    for warning in warnings {
+                        log_warning(&connection, &warning)?;
+                    }
+                    let env = FrameworkEnvironment::from_layers(std::slice::from_ref(&layer));
+                    for warning in env.warnings {
+                        log_warning(&connection, &warning)?;
+                    }
+                    framework_config = Some(layer);
                 }
                 let capabilities = serde_json::json!({
                         "capabilities": {
@@ -66,35 +82,40 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
             }
             Message::Request(request) if request.method == "textDocument/completion" => {
                 let params = request.params;
-                let response = intelligence_response(&documents, &params, "completion");
+                let response =
+                    intelligence_response(&documents, &framework_config, &params, "completion");
                 connection
                     .sender
                     .send(Response::new_ok(request.id, response).into())?;
             }
             Message::Request(request) if request.method == "textDocument/hover" => {
                 let params = request.params;
-                let response = intelligence_response(&documents, &params, "hover");
+                let response =
+                    intelligence_response(&documents, &framework_config, &params, "hover");
                 connection
                     .sender
                     .send(Response::new_ok(request.id, response).into())?;
             }
             Message::Request(request) if request.method == "textDocument/definition" => {
                 let params = request.params;
-                let response = intelligence_response(&documents, &params, "definition");
+                let response =
+                    intelligence_response(&documents, &framework_config, &params, "definition");
                 connection
                     .sender
                     .send(Response::new_ok(request.id, response).into())?;
             }
             Message::Request(request) if request.method == "textDocument/references" => {
                 let params = request.params;
-                let response = intelligence_response(&documents, &params, "references");
+                let response =
+                    intelligence_response(&documents, &framework_config, &params, "references");
                 connection
                     .sender
                     .send(Response::new_ok(request.id, response).into())?;
             }
             Message::Request(request) if request.method == "textDocument/signatureHelp" => {
                 let params = request.params;
-                let response = intelligence_response(&documents, &params, "signatureHelp");
+                let response =
+                    intelligence_response(&documents, &framework_config, &params, "signatureHelp");
                 connection
                     .sender
                     .send(Response::new_ok(request.id, response).into())?;
@@ -103,6 +124,25 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
                 connection.sender.send(
                     Response::new_err(request.id, -32601, "Method not found".into()).into(),
                 )?;
+            }
+            Message::Notification(notification)
+                if notification.method == "workspace/didChangeConfiguration" =>
+            {
+                if let Some(settings) = notification.params.get("settings") {
+                    let section = settings.get("algo").unwrap_or(settings);
+                    let (layer, warnings) = FrameworkEnvironment::layer_from_lsp_options(section);
+                    for warning in warnings {
+                        log_warning(&connection, &warning)?;
+                    }
+                    let env = FrameworkEnvironment::from_layers(std::slice::from_ref(&layer));
+                    for warning in env.warnings {
+                        log_warning(&connection, &warning)?;
+                    }
+                    framework_config = Some(layer);
+                    for (doc_uri, doc) in &documents {
+                        publish(&connection, doc_uri, doc, &documents, &framework_config)?;
+                    }
+                }
             }
             Message::Notification(notification) if notification.method == "exit" => {
                 return Ok(if shutdown {
@@ -121,15 +161,17 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
                     text: params.text_document.text,
                     version: params.text_document.version,
                 };
-                publish(&connection, &uri, &document)?;
-                documents.insert(uri, document);
+                documents.insert(uri.clone(), document);
+                publish_affected(&connection, &uri, &documents, &framework_config)?;
             }
             Message::Notification(notification)
                 if notification.method == "textDocument/didChange" =>
             {
                 let params: lsp_types::DidChangeTextDocumentParams =
                     serde_json::from_value(notification.params)?;
-                if let Some(document) = documents.get_mut(&params.text_document.uri) {
+                let uri = params.text_document.uri;
+                let mut changed = false;
+                if let Some(document) = documents.get_mut(&uri) {
                     if params.text_document.version > document.version
                         && params
                             .content_changes
@@ -139,9 +181,12 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
                         if let Some(change) = params.content_changes.last() {
                             document.text.clone_from(&change.text);
                             document.version = params.text_document.version;
-                            publish(&connection, &params.text_document.uri, document)?;
+                            changed = true;
                         }
                     }
+                }
+                if changed {
+                    publish_affected(&connection, &uri, &documents, &framework_config)?;
                 }
             }
             Message::Notification(notification)
@@ -149,8 +194,10 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
             {
                 let params: lsp_types::DidCloseTextDocumentParams =
                     serde_json::from_value(notification.params)?;
-                documents.remove(&params.text_document.uri);
-                publish_empty(&connection, params.text_document.uri)?;
+                let uri = params.text_document.uri;
+                documents.remove(&uri);
+                publish_empty(&connection, uri.clone())?;
+                publish_dependents(&connection, &uri, &documents, &framework_config)?;
             }
             Message::Notification(_) | Message::Response(_) => {}
         }
@@ -162,8 +209,137 @@ pub fn run(connection: Connection) -> Result<ExitStatus, Box<dyn std::error::Err
     })
 }
 
+fn log_warning(
+    connection: &Connection,
+    message: &str,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    connection.sender.send(
+        Notification::new(
+            "window/logMessage".into(),
+            serde_json::json!({ "type": 2, "message": format!("algo-lsp: {message}") }),
+        )
+        .into(),
+    )?;
+    Ok(())
+}
+
+struct DocumentContext {
+    imported: Vec<ImportedModuleData>,
+    sources: Vec<SourceFile>,
+    allow_fragment: bool,
+    active_natives: Vec<NativeManifestEntry>,
+    diagnostics: Vec<AlgoDiagnostic>,
+}
+
+fn resolve_document_context(
+    uri: &Url,
+    text: &str,
+    documents: &HashMap<Url, Document>,
+    framework_config: &Option<FrameworkConfigLayer>,
+) -> DocumentContext {
+    let lexed = Lexer::new(text).tokenize_recovering();
+    if !lexed.diagnostics.is_empty() {
+        return DocumentContext {
+            imported: Vec::new(),
+            sources: Vec::new(),
+            allow_fragment: false,
+            active_natives: Vec::new(),
+            diagnostics: lexed.diagnostics,
+        };
+    }
+    let file_path = uri.to_file_path().ok();
+    let frameworks = FrameworkEnvironment::discover(file_path.as_deref(), framework_config.clone());
+    let overrides = document_overrides(documents);
+    let allow_fragment = is_imported_module(uri, &lexed.tokens, documents, &overrides, &frameworks);
+    let loaded = modules::load_imported_modules(
+        file_path.as_deref(),
+        &lexed.tokens,
+        &overrides,
+        &frameworks,
+    );
+    let active_natives = frameworks.active_entries_for(file_path.as_deref(), &loaded.import_graph);
+    let active_signatures: Vec<_> = active_natives
+        .iter()
+        .map(|entry| entry.signature.clone())
+        .collect();
+    let imported_programs: Vec<_> = loaded
+        .imported
+        .iter()
+        .map(|item| item.program.clone())
+        .collect();
+    let mut diagnostics = loaded.diagnostics;
+    let parser = Parser::new(lexed.tokens).with_known_types(&imported_programs);
+    let parsed = if allow_fragment {
+        parser.parse_module_recovering()
+    } else {
+        parser.parse_recovering()
+    };
+    let mut program = match parsed.into_program() {
+        Ok(program) => program,
+        Err(parse_diagnostics) => {
+            diagnostics.extend(parse_diagnostics);
+            return DocumentContext {
+                imported: loaded.imported,
+                sources: loaded.sources,
+                allow_fragment,
+                active_natives,
+                diagnostics,
+            };
+        }
+    };
+    let entry_imports = program.imports.clone();
+    modules::merge_imported_declarations(&mut program, imported_programs);
+    let source_by_id: HashMap<u32, &SourceFile> =
+        loaded.sources.iter().map(|file| (file.id, file)).collect();
+    for diagnostic in semantic::analyze_with_native_signatures(&program, &active_signatures) {
+        if diagnostic.span.source_id == 0 {
+            diagnostics.push(diagnostic);
+        } else if let Some(source) = source_by_id.get(&diagnostic.span.source_id) {
+            let module_name = source
+                .path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("module");
+            let import_span = entry_imports
+                .iter()
+                .find(|imp| {
+                    std::path::Path::new(&imp.path)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|name| name.eq_ignore_ascii_case(module_name))
+                })
+                .or_else(|| entry_imports.first())
+                .map(|imp| imp.span)
+                .unwrap_or_else(|| crate::lexer::Span::new(0, 0));
+            let mut reported = AlgoDiagnostic::import(
+                format!(
+                    "Error in imported module '{}': {}",
+                    module_name, diagnostic.message
+                ),
+                import_span,
+            );
+            if !source.is_virtual {
+                reported = reported.with_related_information(RelatedInformation {
+                    message: diagnostic.message.clone(),
+                    span: diagnostic.span,
+                    filename: Some(source.path.display().to_string()),
+                });
+            }
+            diagnostics.push(reported);
+        }
+    }
+    DocumentContext {
+        imported: loaded.imported,
+        sources: loaded.sources,
+        allow_fragment,
+        active_natives,
+        diagnostics,
+    }
+}
+
 fn intelligence_response(
     documents: &HashMap<Url, Document>,
+    framework_config: &Option<FrameworkConfigLayer>,
     params: &serde_json::Value,
     method: &str,
 ) -> serde_json::Value {
@@ -185,7 +361,14 @@ fn intelligence_response(
     else {
         return serde_json::Value::Null;
     };
-    let index = intelligence::Index::new(&document.text);
+    let ctx = resolve_document_context(&uri, &document.text, documents, framework_config);
+    let index = intelligence::Index::with_context(
+        &document.text,
+        &ctx.imported,
+        &ctx.sources,
+        ctx.allow_fragment,
+        &ctx.active_natives,
+    );
     match method {
         "completion" => index.completion(position),
         "hover" => index.hover(position).unwrap_or(serde_json::Value::Null),
@@ -210,22 +393,147 @@ fn intelligence_response(
     }
 }
 
+#[cfg(test)]
 fn analyze(text: &str) -> Vec<AlgoDiagnostic> {
-    let lexed = Lexer::new(text).tokenize_recovering();
-    let parsed = Parser::parse_lexed_recovering(lexed, false);
-    let program = match parsed.into_program() {
-        Ok(program) => program,
-        Err(diagnostics) => return diagnostics,
+    let uri = Url::parse("untitled:standalone.algo").expect("valid fallback URI");
+    analyze_document(&uri, text, &HashMap::new())
+}
+
+#[cfg(test)]
+fn analyze_document(
+    uri: &Url,
+    text: &str,
+    documents: &HashMap<Url, Document>,
+) -> Vec<AlgoDiagnostic> {
+    resolve_document_context(uri, text, documents, &None).diagnostics
+}
+
+fn document_overrides(documents: &HashMap<Url, Document>) -> HashMap<PathBuf, String> {
+    let mut overrides = HashMap::new();
+    for (uri, document) in documents {
+        if let Ok(path) = uri.to_file_path() {
+            let canonical = fs::canonicalize(&path).unwrap_or(path);
+            overrides.insert(canonical, document.text.clone());
+        }
+    }
+    overrides
+}
+
+fn is_imported_module(
+    uri: &Url,
+    _tokens: &[crate::lexer::Token],
+    documents: &HashMap<Url, Document>,
+    overrides: &HashMap<PathBuf, String>,
+    frameworks: &FrameworkEnvironment,
+) -> bool {
+    let Ok(path) = uri.to_file_path() else {
+        return false;
     };
-    semantic::analyze(&program)
+    if frameworks.is_framework_module_path(&path) {
+        return true;
+    }
+    let target_canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    for (other_uri, other_doc) in documents {
+        if other_uri == uri {
+            continue;
+        }
+        if let Ok(other_path) = other_uri.to_file_path()
+            && modules::file_imports_target(&other_path, &other_doc.text, &target_canonical)
+        {
+            return true;
+        }
+    }
+    let mut search_dirs = Vec::new();
+    if let Some(parent) = path.parent() {
+        search_dirs.push(parent.to_path_buf());
+        if let Some(grandparent) = parent.parent() {
+            search_dirs.push(grandparent.to_path_buf());
+        }
+    }
+    for dir in search_dirs {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let candidate = entry.path();
+            if candidate == path
+                || !candidate
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("algo"))
+            {
+                continue;
+            }
+            let canonical_candidate = fs::canonicalize(&candidate).unwrap_or(candidate.clone());
+            if let Some(text) = overrides
+                .get(&canonical_candidate)
+                .cloned()
+                .or_else(|| fs::read_to_string(&candidate).ok())
+                && modules::file_imports_target(&candidate, &text, &target_canonical)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn publish_affected(
+    connection: &Connection,
+    changed_uri: &Url,
+    documents: &HashMap<Url, Document>,
+    framework_config: &Option<FrameworkConfigLayer>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(document) = documents.get(changed_uri) {
+        publish(
+            connection,
+            changed_uri,
+            document,
+            documents,
+            framework_config,
+        )?;
+    }
+    publish_dependents(connection, changed_uri, documents, framework_config)
+}
+
+fn publish_dependents(
+    connection: &Connection,
+    target_uri: &Url,
+    documents: &HashMap<Url, Document>,
+    framework_config: &Option<FrameworkConfigLayer>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let Ok(target_path) = target_uri.to_file_path() else {
+        return Ok(());
+    };
+    let target_canonical = fs::canonicalize(&target_path).unwrap_or(target_path);
+    for (other_uri, other_doc) in documents {
+        if other_uri == target_uri {
+            continue;
+        }
+        if let Ok(other_path) = other_uri.to_file_path()
+            && modules::file_imports_target(&other_path, &other_doc.text, &target_canonical)
+        {
+            publish(
+                connection,
+                other_uri,
+                other_doc,
+                documents,
+                framework_config,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn publish(
     connection: &Connection,
     uri: &Url,
     document: &Document,
+    documents: &HashMap<Url, Document>,
+    framework_config: &Option<FrameworkConfigLayer>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let diagnostics = convert_diagnostics(&document.text, uri, analyze(&document.text));
+    let ctx = resolve_document_context(uri, &document.text, documents, framework_config);
+    let diagnostics = convert_diagnostics(&document.text, uri, &ctx.sources, ctx.diagnostics);
     let params = PublishDiagnosticsParams::new(uri.clone(), diagnostics, Some(document.version));
     connection
         .sender
@@ -244,7 +552,12 @@ fn publish_empty(
     Ok(())
 }
 
-fn convert_diagnostics(text: &str, uri: &Url, diagnostics: Vec<AlgoDiagnostic>) -> Vec<Diagnostic> {
+fn convert_diagnostics(
+    text: &str,
+    uri: &Url,
+    sources: &[SourceFile],
+    diagnostics: Vec<AlgoDiagnostic>,
+) -> Vec<Diagnostic> {
     let index = LineIndex::new(text);
     diagnostics
         .into_iter()
@@ -264,12 +577,26 @@ fn convert_diagnostics(text: &str, uri: &Url, diagnostics: Vec<AlgoDiagnostic>) 
                 .related_information
                 .into_iter()
                 .filter_map(|related| {
-                    let related_uri = match related.filename {
-                        Some(filename) => Url::from_file_path(filename).ok()?,
-                        None if related.span.source_id == diagnostic.span.source_id => uri.clone(),
+                    let (related_uri, related_index) = match related.filename {
+                        Some(ref filename) => {
+                            let uri = Url::from_file_path(filename).ok()?;
+                            let idx = sources
+                                .iter()
+                                .find(|s| s.path == PathBuf::from(filename))
+                                .map(|s| LineIndex::new(&s.text))
+                                .or_else(|| {
+                                    fs::read_to_string(filename)
+                                        .ok()
+                                        .map(|text| LineIndex::new(&text))
+                                })?;
+                            (uri, idx)
+                        }
+                        None if related.span.source_id == diagnostic.span.source_id => {
+                            (uri.clone(), LineIndex::new(text))
+                        }
                         None => return None,
                     };
-                    let related_range = index.span_to_range(related.span);
+                    let related_range = related_index.span_to_range(related.span);
                     Some(DiagnosticRelatedInformation {
                         location: Location::new(
                             related_uri,
@@ -333,7 +660,7 @@ mod tests {
     #[test]
     fn diagnostics_use_utf16_positions_and_recovery_results() {
         let uri = Url::parse("file:///tmp/emoji.algo").unwrap();
-        let diagnostics = convert_diagnostics("\"😀\"@", &uri, analyze("\"😀\"@"));
+        let diagnostics = convert_diagnostics("\"😀\"@", &uri, &[], analyze("\"😀\"@"));
         assert!(!diagnostics.is_empty());
         assert_eq!(diagnostics[0].range.start, Position::new(0, 4));
         assert_eq!(diagnostics[0].range.end, Position::new(0, 5));
@@ -844,5 +1171,260 @@ mod tests {
             .send(notification("exit", serde_json::Value::Null))
             .unwrap();
         assert_eq!(worker.join().unwrap(), ExitStatus::Clean);
+    }
+
+    #[test]
+    fn lsp_resolves_imports_transitive_dependencies_cycles_and_live_changes() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("algo_lsp_imports_{}_{}", std::process::id(), nonce));
+        fs::create_dir_all(&root).unwrap();
+
+        let base_path = root.join("Base.algo");
+        let math_path = root.join("Math.algo");
+        let main_path = root.join("Main.algo");
+        let cycle_a = root.join("CycleA.algo");
+        let cycle_b = root.join("CycleB.algo");
+
+        fs::write(
+            &base_path,
+            "Fonction Double(x: entier): entier\nDebut\nDouble = x * 2\nFinFonction",
+        )
+        .unwrap();
+        fs::write(
+            &math_path,
+            "Importer \"Base.algo\"\nProcedure LogVal(v: entier)\nDebut\nEcrire(v)\nFinProcedure\nFonction AddDouble(a: entier, b: entier): entier\nDebut\nAddDouble = a + Double(b)\nFinFonction",
+        ).unwrap();
+        let main_source =
+            "Algorithme Main\nImporter \"Math.algo\"\nDebut\nLogVal(AddDouble(1, 2))\nFin";
+        fs::write(&main_path, main_source).unwrap();
+
+        let main_uri = Url::from_file_path(&main_path).unwrap();
+        let math_uri = Url::from_file_path(&math_path).unwrap();
+
+        let (server, client) = Connection::memory();
+        let worker = thread::spawn(move || run(server).unwrap());
+        client
+            .sender
+            .send(
+                Request::new(
+                    1.into(),
+                    "initialize".into(),
+                    serde_json::json!({"capabilities": {}}),
+                )
+                .into(),
+            )
+            .unwrap();
+        let _ = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        client
+            .sender
+            .send(notification("initialized", serde_json::json!({})))
+            .unwrap();
+
+        client.sender.send(notification("textDocument/didOpen", serde_json::json!({
+            "textDocument": {"uri": main_uri, "languageId": "algo", "version": 1, "text": main_source}
+        }))).unwrap();
+        let Message::Notification(diag_main) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected publishDiagnostics");
+        };
+        assert_eq!(diag_main.params["diagnostics"].as_array().unwrap().len(), 0);
+
+        // Open Math.algo (declaration-only module without Algorithme) -> 0 errors
+        let math_text = fs::read_to_string(&math_path).unwrap();
+        client.sender.send(notification("textDocument/didOpen", serde_json::json!({
+            "textDocument": {"uri": math_uri, "languageId": "algo", "version": 1, "text": math_text}
+        }))).unwrap();
+        for _ in 0..2 {
+            let Message::Notification(n) = client
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+            else {
+                panic!("expected notification");
+            };
+            assert_eq!(n.params["diagnostics"].as_array().unwrap().len(), 0);
+        }
+
+        // Edit Math.algo in memory to remove AddDouble -> Main.algo should report Undefined function
+        client.sender.send(notification("textDocument/didChange", serde_json::json!({
+            "textDocument": {"uri": math_uri, "version": 2},
+            "contentChanges": [{"text": "Procedure LogVal(v: entier)\nDebut\nEcrire(v)\nFinProcedure"}]
+        }))).unwrap();
+        let mut main_has_undefined = false;
+        for _ in 0..2 {
+            let Message::Notification(n) = client
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+            else {
+                panic!("expected notification");
+            };
+            if n.params["uri"] == main_uri.as_str() {
+                main_has_undefined = n.params["diagnostics"].as_array().unwrap().iter().any(|d| {
+                    d["message"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Undefined function 'AddDouble'")
+                });
+            }
+        }
+        assert!(main_has_undefined);
+
+        // Edit Main.algo to reference a missing import
+        client.sender.send(notification("textDocument/didChange", serde_json::json!({
+            "textDocument": {"uri": main_uri, "version": 2},
+            "contentChanges": [{"text": "Algorithme Main\nImporter \"Missing.algo\"\nDebut\nEcrire(1)\nFin"}]
+        }))).unwrap();
+        let Message::Notification(n) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected notification");
+        };
+        assert_eq!(n.params["uri"], main_uri.as_str());
+        let saw_missing_import = n.params["diagnostics"].as_array().unwrap().iter().any(|d| {
+            d["message"]
+                .as_str()
+                .unwrap()
+                .contains("Could not resolve imported file")
+        });
+        assert!(saw_missing_import);
+
+        // Circular import check
+        fs::write(
+            &cycle_a,
+            "Algorithme CycleA\nImporter \"CycleB.algo\"\nDebut\nEcrire(1)\nFin",
+        )
+        .unwrap();
+        fs::write(
+            &cycle_b,
+            "Importer \"CycleA.algo\"\nFonction F(): entier\nDebut\nF = 1\nFinFonction",
+        )
+        .unwrap();
+        let cycle_uri = Url::from_file_path(&cycle_a).unwrap();
+        let cycle_diags = analyze_document(
+            &cycle_uri,
+            &fs::read_to_string(&cycle_a).unwrap(),
+            &HashMap::new(),
+        );
+        assert!(
+            cycle_diags
+                .iter()
+                .any(|d| d.message.contains("Circular import detected"))
+        );
+
+        client
+            .sender
+            .send(Request::new(9.into(), "shutdown".into(), serde_json::Value::Null).into())
+            .unwrap();
+        let _ = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        client
+            .sender
+            .send(notification("exit", serde_json::Value::Null))
+            .unwrap();
+        assert_eq!(worker.join().unwrap(), ExitStatus::Clean);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn lsp_validates_modules_vs_standalone_programs_and_expression_types() {
+        // Standalone program without Algorithme is valid
+        assert!(analyze("Debut\nEcrire(1)\nFin").is_empty());
+
+        // Valid standalone program with Algorithme
+        assert!(analyze("Algorithme Ok\nDebut\nEcrire(1)\nFin").is_empty());
+
+        // Headerless declaration-only file (e.g. unimported module) is valid without Debut
+        assert!(analyze("Procedure Hello()\ndebut\nEcrire(\"Hello World\")\nfin").is_empty());
+
+        // Headered standalone program still requires Debut and a name when Algorithme is present
+        let missing_debut = analyze("Algorithme Incomplete\nVariables\nx: entier");
+        assert!(
+            missing_debut
+                .iter()
+                .any(|d| d.message.contains("Expected 'Debut'"))
+        );
+        let missing_name = analyze("Algorithme\nDebut\nEcrire(1)\nFin");
+        assert!(missing_name.iter().any(|d| {
+            d.message
+                .contains("Expected a program name after 'Algorithme'")
+        }));
+
+        // Malformed imported module reports its syntax error without requiring Algorithme
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("algo_lsp_mod_{}_{}", std::process::id(), nonce));
+        fs::create_dir_all(&root).unwrap();
+        let app_path = root.join("App.algo");
+        let mod_path = root.join("BadMod.algo");
+        fs::write(
+            &app_path,
+            "Algorithme App\nImporter \"BadMod.algo\"\nDebut\nEcrire(1)\nFin",
+        )
+        .unwrap();
+        fs::write(&mod_path, "Fonction Broken(: entier\nDebut\nFinFonction").unwrap();
+        let mod_uri = Url::from_file_path(&mod_path).unwrap();
+        let mod_diags = analyze_document(
+            &mod_uri,
+            &fs::read_to_string(&mod_path).unwrap(),
+            &HashMap::new(),
+        );
+        assert!(!mod_diags.is_empty());
+        assert!(!mod_diags.iter().any(|d| {
+            d.message
+                .contains("Every program must start with 'Algorithme'")
+        }));
+        fs::remove_dir_all(&root).unwrap();
+
+        // Expression type inference matching interpreter semantics
+        assert!(
+            analyze(
+                "Algorithme RealDiv\nVariables\n  somme: reel\nDebut\n  Ecrire(somme / 5)\nFin",
+            )
+            .is_empty()
+        );
+        let int_div_only = analyze(
+            "Algorithme IntDivOnly\nVariables\n  somme: reel\nDebut\n  Ecrire(somme div 5)\nFin",
+        );
+        assert!(int_div_only.iter().any(|d| {
+            d.message
+                .contains("Operator 'div' requires two entier operands, found reel and entier")
+        }));
+
+        assert!(analyze("Algorithme IntDiv\nVariables\n  total: entier\nDebut\n  Ecrire(total / 5, 10 / 2)\nFin").is_empty());
+        assert!(analyze("Algorithme MixedArith\nVariables\n  n: entier\n  r: reel\nDebut\n  r = 2.5 * (n + 1) - 0.5\nFin").is_empty());
+
+        let local_scope = analyze(
+            "Algorithme LocalScope\nFonction Calc(a: entier): reel\nVariables\n  b: reel\nDebut\n  b = a * 1.5\n  Calc = b\nFinFonction\nDebut\n  Ecrire(Calc(2))\nFin",
+        );
+        assert!(local_scope.is_empty());
+
+        let undef = analyze("Algorithme Undef\nDebut\n  Ecrire(unknownVar + 1)\nFin");
+        assert!(
+            undef
+                .iter()
+                .any(|d| d.message.contains("Undefined variable 'unknownVar'"))
+        );
+
+        let incompat =
+            analyze("Algorithme Incompat\nVariables\n  s: chaine\nDebut\n  Ecrire(s * 2)\nFin");
+        assert!(incompat.iter().any(|d| d.category == "Type error"));
     }
 }

@@ -19,7 +19,7 @@ Debut
 Fin
 ```
 
-`Importer` declarations are optional and precede other declarations. `Constantes`, `Types`, and `Variables` are optional; constants infer immutable scalar values from expressions. Procedure and function declarations appear before main `Debut`. Keywords are case-insensitive; variable and procedure/function names are case-sensitive; structure field/type lookup is case-insensitive. Statements are separated by newlines or semicolons. Imported files contribute declarations; their executable bodies are ignored.
+The `Algorithme Name` header is optional for both standalone programs and imported modules. `Importer` declarations are optional and precede other declarations. `Constantes`, `Types`, and `Variables` are optional; constants infer immutable scalar values from expressions. Procedure and function declarations appear before main `Debut`. Keywords are case-insensitive; variable and procedure/function names are case-sensitive; structure field/type lookup is case-insensitive. Statements are separated by newlines or semicolons. Imported files contribute declarations; their executable bodies are ignored.
 
 ## Core syntax
 

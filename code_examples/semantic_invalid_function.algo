@@ -2,8 +2,9 @@ Algorithme SemanticInvalidFunction
 Fonction Test(x: entier): entier
 Debut
     Si x > 0 Alors
-        Test = "bad"
+        Test = "Fn"
     FinSi
+    Test = -1
 Fin
 Debut
     Ecrire(Test(1))

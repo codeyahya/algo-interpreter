@@ -1,0 +1,188 @@
+Types
+    # Request, Response, and JsonValue expose internal fields (token, content_type,
+    # headers, raw) due to Algo struct visibility rules; use the helper functions below.
+    Request = Struct
+        method: chaine
+        path: chaine
+        body: chaine
+        token: entier
+    FinStruct
+    Response = Struct
+        status: entier
+        body: chaine
+        content_type: chaine
+        headers: chaine
+    FinStruct
+    JsonValue = Struct
+        raw: chaine
+    FinStruct
+
+Procedure route(method: chaine, path: chaine, handler: chaine)
+Debut
+    _aserve_route(method, path, handler)
+FinProcedure
+
+Procedure start_server(port: entier)
+Debut
+    _aserve_start_server(port)
+FinProcedure
+
+Procedure shutdown_server()
+Debut
+    _aserve_shutdown_server()
+FinProcedure
+
+Fonction response(status: entier, body: chaine): Response
+Debut
+    response = _aserve_response(status, body)
+FinFonction
+
+Fonction empty_response(status: entier): Response
+Debut
+    empty_response = _aserve_empty_response(status)
+FinFonction
+
+Fonction with_header(value: Response, name: chaine, header_value: chaine): Response
+Debut
+    with_header = _aserve_with_header(value, name, header_value)
+FinFonction
+
+Fonction json(status: entier, value: JsonValue): Response
+Debut
+    json = _aserve_json(status, value)
+FinFonction
+
+Fonction request_param(req: Request, name: chaine): chaine
+Debut
+    request_param = _aserve_request_param(req, name)
+FinFonction
+
+Fonction has_request_param(req: Request, name: chaine): booleen
+Debut
+    has_request_param = _aserve_has_request_param(req, name)
+FinFonction
+
+Fonction query_param(req: Request, name: chaine): chaine
+Debut
+    query_param = _aserve_query_param(req, name)
+FinFonction
+
+Fonction has_query_param(req: Request, name: chaine): booleen
+Debut
+    has_query_param = _aserve_has_query_param(req, name)
+FinFonction
+
+Fonction query_param_count(req: Request, name: chaine): entier
+Debut
+    query_param_count = _aserve_query_param_count(req, name)
+FinFonction
+
+Fonction query_param_at(req: Request, name: chaine, index: entier): chaine
+Debut
+    query_param_at = _aserve_query_param_at(req, name, index)
+FinFonction
+
+Fonction request_header(req: Request, name: chaine): chaine
+Debut
+    request_header = _aserve_request_header(req, name)
+FinFonction
+
+Fonction has_header(req: Request, name: chaine): booleen
+Debut
+    has_header = _aserve_has_header(req, name)
+FinFonction
+
+Fonction header_count(req: Request, name: chaine): entier
+Debut
+    header_count = _aserve_header_count(req, name)
+FinFonction
+
+Fonction header_at(req: Request, name: chaine, index: entier): chaine
+Debut
+    header_at = _aserve_header_at(req, name, index)
+FinFonction
+
+Fonction parse_json(text: chaine): JsonValue
+Debut
+    parse_json = _aserve_parse_json(text)
+FinFonction
+
+Fonction json_null(): JsonValue
+Debut
+    json_null = _aserve_json_null()
+FinFonction
+
+Fonction json_string(text: chaine): JsonValue
+Debut
+    json_string = _aserve_json_string(text)
+FinFonction
+
+Fonction json_integer(value: entier): JsonValue
+Debut
+    json_integer = _aserve_json_integer(value)
+FinFonction
+
+Fonction json_real(value: reel): JsonValue
+Debut
+    json_real = _aserve_json_real(value)
+FinFonction
+
+Fonction json_boolean(value: booleen): JsonValue
+Debut
+    json_boolean = _aserve_json_boolean(value)
+FinFonction
+
+Fonction json_object(): JsonValue
+Debut
+    json_object = _aserve_json_object()
+FinFonction
+
+Fonction json_array(): JsonValue
+Debut
+    json_array = _aserve_json_array()
+FinFonction
+
+Fonction json_set(value: JsonValue, name: chaine, child: JsonValue): JsonValue
+Debut
+    json_set = _aserve_json_set(value, name, child)
+FinFonction
+
+Fonction json_append(value: JsonValue, child: JsonValue): JsonValue
+Debut
+    json_append = _aserve_json_append(value, child)
+FinFonction
+
+Fonction json_get(value: JsonValue, name: chaine): JsonValue
+Debut
+    json_get = _aserve_json_get(value, name)
+FinFonction
+
+Fonction json_index(value: JsonValue, index: entier): JsonValue
+Debut
+    json_index = _aserve_json_index(value, index)
+FinFonction
+
+Fonction json_text(value: JsonValue): chaine
+Debut
+    json_text = _aserve_json_text(value)
+FinFonction
+
+Fonction json_as_string(value: JsonValue): chaine
+Debut
+    json_as_string = _aserve_json_as_string(value)
+FinFonction
+
+Fonction json_as_integer(value: JsonValue): entier
+Debut
+    json_as_integer = _aserve_json_as_integer(value)
+FinFonction
+
+Fonction json_as_real(value: JsonValue): reel
+Debut
+    json_as_real = _aserve_json_as_real(value)
+FinFonction
+
+Fonction json_as_boolean(value: JsonValue): booleen
+Debut
+    json_as_boolean = _aserve_json_as_boolean(value)
+FinFonction

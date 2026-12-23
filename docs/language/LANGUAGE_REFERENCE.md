@@ -15,7 +15,7 @@ Save as `bonjour.algo` and run `algo bonjour.algo`. Standalone programs need no 
 
 ## Program layout and declarations
 
-**Implemented and verified.** A program starts with `Algorithme` and a name, optional `Constantes`, `Types`, and `Variables` sections in that order, zero or more procedure/function declarations, then `Debut ... Fin`. Declarations occur before the main block. Semicolons or line breaks separate statements. Comments use `//` or a `#` comment at a statement boundary.
+**Implemented and verified.** A program may optionally start with `Algorithme` and a name, followed by optional `Constantes`, `Types`, and `Variables` sections in that order, zero or more procedure/function declarations, then `Debut ... Fin`. Declarations occur before the main block. Semicolons or line breaks separate statements. Comments use `//` or a `#` comment at a statement boundary.
 
 `Constantes` declares immutable scalar values with inferred types. Initializers are expressions, evaluated in declaration order, and can use earlier constants.
 
@@ -26,7 +26,7 @@ Constantes
     MAX_ETUDIANTS = 100
 ```
 
-`Importer "relative/path.algo"` declarations may follow the entry program name and must precede its other declarations. Imported files may be declaration-only fragments without `Algorithme` or `Debut`/`Fin`. They can contain nested imports; relative paths are resolved from the file containing the import. Canonical paths prevent duplicate registration, and circular imports are rejected. Only the explicitly run entry file executes its main body. Import loading happens before semantic analysis, so import errors cannot be caught by `Essayer`.
+`Importer "relative/path.algo"` declarations may follow the optional `Algorithme` header and must precede other declarations. Imported files may be declaration-only fragments with or without `Algorithme` or `Debut`/`Fin`. They can contain nested imports; relative paths are resolved from the file containing the import. Canonical paths prevent duplicate registration, and circular imports are rejected. Only the explicitly run entry file executes its main body. Import loading happens before semantic analysis, so import errors cannot be caught by `Essayer`.
 
 ```text
 Algorithme Exemple

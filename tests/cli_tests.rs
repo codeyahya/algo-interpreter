@@ -17,9 +17,39 @@ fn cli_help_and_version() {
 }
 
 #[test]
+fn standalone_algo_file_runs_without_a_project_manifest() {
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root =
+        std::env::temp_dir().join(format!("algo_standalone_{}_{}", std::process::id(), unique));
+    fs::create_dir_all(&root).unwrap();
+    let source = root.join("main.algo");
+    fs::write(
+        &source,
+        "Algorithme Standalone\nDebut\nEcrire(\"ok\")\nFin\n",
+    )
+    .unwrap();
+    assert!(!root.join("algo.toml").exists());
+    let result = algo_command().arg(&source).output().unwrap();
+    let _ = fs::remove_dir_all(&root);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "ok");
+}
+
+#[test]
 fn cli_executes_valid_program_and_check_does_not_execute() {
     let valid = algo_command()
-        .arg("examples/semantic_valid.algo")
+        .arg("code_examples/semantic_valid.algo")
         .output()
         .unwrap();
     assert!(valid.status.success());
@@ -27,7 +57,7 @@ fn cli_executes_valid_program_and_check_does_not_execute() {
 
     let check = algo_command()
         .arg("--check")
-        .arg("examples/semantic_valid.algo")
+        .arg("code_examples/semantic_valid.algo")
         .output()
         .unwrap();
     assert!(check.status.success());
@@ -473,7 +503,7 @@ Fin
 fn cli_check_reports_multiple_errors_and_nonzero_exit() {
     let check = algo_command()
         .arg("--check")
-        .arg("examples/semantic_multiple_errors.algo")
+        .arg("code_examples/semantic_multiple_errors.algo")
         .output()
         .unwrap();
     assert!(!check.status.success());
@@ -489,7 +519,7 @@ fn cli_json_diagnostics_are_valid_json_and_include_locations() {
         .arg("--diagnostics-format")
         .arg("json")
         .arg("--check")
-        .arg("examples/semantic_multiple_errors.algo")
+        .arg("code_examples/semantic_multiple_errors.algo")
         .output()
         .unwrap();
     assert!(!check.status.success());
@@ -524,7 +554,7 @@ fn cli_rejects_missing_file_unknown_option_and_missing_argument() {
 fn cli_quiet_still_executes_and_displays_program_output() {
     let result = algo_command()
         .arg("--quiet")
-        .arg("examples/semantic_valid.algo")
+        .arg("code_examples/semantic_valid.algo")
         .output()
         .unwrap();
     assert!(result.status.success());
@@ -628,5 +658,154 @@ fn project_commands_create_run_check_build_info_and_clean() {
     );
     assert!(!project.join("build").exists());
     assert!(project.join("src/main.algo").is_file());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn optional_algorithme_header_works_for_standalone_and_imported_modules() {
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "algo_optional_header_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    fs::create_dir_all(&root).unwrap();
+
+    // 1. Standalone program without Algorithme
+    let standalone_no_header = root.join("standalone_no_header.algo");
+    fs::write(
+        &standalone_no_header,
+        "Variables\n    x: entier\nDebut\n    x = 9\n    Ecrire(x)\nFin\n",
+    )
+    .unwrap();
+    let out = algo_command().arg(&standalone_no_header).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "9");
+
+    // 2. Standalone program with Algorithme
+    let standalone_header = root.join("standalone_header.algo");
+    fs::write(
+        &standalone_header,
+        "Algorithme WithHeader\nDebut\n    Ecrire(\"header ok\")\nFin\n",
+    )
+    .unwrap();
+    let out = algo_command().arg(&standalone_header).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "header ok");
+
+    // 3. Imported module without Algorithme + 5. Main calling function from headerless module
+    let math_no_header = root.join("math_no_header.algo");
+    fs::write(
+        &math_no_header,
+        "Fonction Add(a, b: entier): entier\nDebut\n    Add = a + b\nFinFonction\n",
+    )
+    .unwrap();
+    let main_header_importing_headerless = root.join("main_with_header.algo");
+    fs::write(
+        &main_header_importing_headerless,
+        "Algorithme Main\nImporter \"math_no_header.algo\"\nDebut\n    Ecrire(Add(20, 22))\nFin\n",
+    )
+    .unwrap();
+    let out = algo_command()
+        .arg(&main_header_importing_headerless)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "42");
+
+    // Headerless main importing and calling function from headerless module
+    let main_no_header = root.join("main_no_header.algo");
+    fs::write(
+        &main_no_header,
+        "Importer \"math_no_header.algo\"\nDebut\n    Ecrire(Add(3, 4))\nFin\n",
+    )
+    .unwrap();
+    let out = algo_command().arg(&main_no_header).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "7");
+
+    // 4. Imported module with Algorithme
+    let math_with_header = root.join("math_with_header.algo");
+    fs::write(
+        &math_with_header,
+        "Algorithme MathLib\nFonction Mul(a, b: entier): entier\nDebut\n    Mul = a * b\nFinFonction\n",
+    )
+    .unwrap();
+    let main_importing_headered = root.join("main_import_headered.algo");
+    fs::write(
+        &main_importing_headered,
+        "Importer \"math_with_header.algo\"\nDebut\n    Ecrire(Mul(6, 7))\nFin\n",
+    )
+    .unwrap();
+    let out = algo_command()
+        .arg(&main_importing_headered)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "42");
+
+    // 6. Existing syntax errors remain intact
+    let bad_header = root.join("bad_header.algo");
+    fs::write(&bad_header, "Algorithme\nDebut\n    Ecrire(1)\nFin\n").unwrap();
+    let out = algo_command().arg(&bad_header).output().unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Expected a program name after 'Algorithme'")
+    );
+
+    // Headerless declaration-only file checks and runs cleanly without requiring Debut
+    let proc_only = root.join("proc_only.algo");
+    fs::write(
+        &proc_only,
+        "Procedure Hello()\ndebut\n    Ecrire(\"Hello World\")\nfin\n",
+    )
+    .unwrap();
+    let out = algo_command()
+        .arg("--check")
+        .arg(&proc_only)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let missing_debut = root.join("missing_debut.algo");
+    fs::write(
+        &missing_debut,
+        "Algorithme Incomplete\nVariables\n    x: entier\n",
+    )
+    .unwrap();
+    let out = algo_command().arg(&missing_debut).output().unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Expected 'Debut'"));
+
     fs::remove_dir_all(root).unwrap();
 }

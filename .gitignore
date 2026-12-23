@@ -5,6 +5,10 @@ code_examples/td2.pdf
 code_examples/Révision Algo.pdf
 code_examples/README.md
 tests/
+notes.txt
+
+aserve/target/
+
 # Environment and secrets
 .env
 .env.*

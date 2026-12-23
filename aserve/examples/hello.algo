@@ -1,0 +1,16 @@
+Algorithme HelloAserve
+Importer "Aserve.algo"
+
+Fonction Home(req: Request): Response
+variables
+    outgoing: JsonValue
+Debut
+    outgoing = json_set(json_object(), "message", parse_json("{\"text\": \"Hello Aserve!\"}"))
+    Home = json(200, outgoing)  
+FinFonction
+
+Debut
+    route("GET", "/", "Home")
+    start_server(8080)
+Fin
+ 

@@ -1,9 +1,14 @@
 mod environment;
 mod evaluator;
+mod native;
 mod value;
 
+pub use native::{
+    MANIFEST_SCHEMA_VERSION, NativeContext, NativeManifestEntry, NativeMetadata,
+    NativeModuleManifest, NativeRegistry, NativeSignature, format_declared_type,
+};
 pub(crate) use value::ArrayValue;
-pub use value::Value;
+pub use value::{StructValue, Value};
 
 use crate::ast::Program;
 use crate::diagnostics::Diagnostic;
@@ -82,5 +87,16 @@ pub fn execute_with_io_in_directory(
     io: &mut dyn IOHandler,
     working_directory: &Path,
 ) -> Result<(), Diagnostic> {
-    evaluator::execute(program, io, working_directory)
+    evaluator::execute(program, io, working_directory, &NativeRegistry::new())
+}
+
+/// Execute a program with host-registered native functions. Native calls and callbacks run
+/// synchronously on the interpreter thread; external concurrent work must marshal events there.
+pub fn execute_with_native_registry(
+    program: &Program,
+    io: &mut dyn IOHandler,
+    working_directory: &Path,
+    natives: &NativeRegistry,
+) -> Result<(), Diagnostic> {
+    evaluator::execute(program, io, working_directory, natives)
 }

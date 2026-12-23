@@ -5,8 +5,10 @@ This EBNF follows `src/parser/parser.rs`; it omits whitespace and token-span det
 ```ebnf
 program       = newline*, "Algorithme", identifier, newline*, { import_decl, newline* }, [constants_section], [types_section], [constants_section],
                 [variables_section], { procedure | function }, "Debut",
-                { statement }, "Fin", newline*, EOF ;
-module        = newline*, { import_decl, newline* }, [constants_section], [types_section], [constants_section],
+                { statement }, "Fin", newline*, EOF
+              | newline*, { import_decl, newline* }, [constants_section], [types_section], [constants_section],
+                [variables_section], { procedure | function }, [ "Debut", { statement }, "Fin", newline* ], EOF ; (* if Debut is omitted, at least one declaration is required *)
+module        = newline*, [ "Algorithme", identifier, newline* ], { import_decl, newline* }, [constants_section], [types_section], [constants_section],
                 [variables_section], { procedure | function }, ["Debut", { statement }, "Fin"], EOF ;
 import_decl   = "Importer", quoted_string ;
 types_section = "Types", newline*, { struct_decl, newline* | array_type_decl, newline* } ;

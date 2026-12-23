@@ -336,7 +336,7 @@ fn slash_percent_and_word_aliases_report_their_own_zero_divisors() {
 
 #[test]
 fn slash_percent_aliases_keep_integer_only_type_rules() {
-    for expression in ["5.0 / 2", "5.0 div 2", "5 % 2.0", "5 mod 2.0"] {
+    for expression in ["5.0 div 2", "5 % 2.0", "5 mod 2.0"] {
         let source = format!("Algorithme InvalidType\nDebut\nEcrire({expression})\nFin");
         let diagnostic = semantic(&source).into_iter().next().unwrap();
         assert!(diagnostic.message.contains("entier"));
@@ -346,6 +346,72 @@ fn slash_percent_aliases_keep_integer_only_type_rules() {
                 .contains(expression.split_whitespace().nth(1).unwrap())
         );
     }
+}
+
+#[test]
+fn division_supports_integer_real_and_mixed_operands_and_matches_runtime() {
+    let valid = r#"
+Algorithme DivisionTypes
+Types
+    Budget = Struct
+        montant: reel
+    FinStruct
+    Scores = tableau[1..2] de reel
+Variables
+    i1, i2: entier
+    r1, r2, out: reel
+    b: Budget
+    s: Scores
+Debut
+    i1 = 7
+    i2 = 2
+    r1 = 7.5
+    r2 = 2.5
+    b.montant = 2500.0
+    s[1] = 15.0
+    Ecrire(i1 / 2)
+    Ecrire(r1 / 2)
+    Ecrire(i1 / 2.0)
+    Ecrire(r1 / 2.0)
+    Ecrire(r1 / r2)
+    Ecrire(i1 / i2)
+    Ecrire(arrondi(b.montant / 1000.0))
+    Ecrire(entier(b.montant / 1000.0))
+    out = (s[1] + i1) / 2
+    Ecrire(out)
+Fin
+"#;
+    assert!(semantic(valid).is_empty());
+    assert_eq!(
+        run(valid).unwrap(),
+        vec!["3", "3.75", "3.5", "3.75", "3", "3", "3", "2", "11"]
+    );
+
+    let incompatible_assign = r#"
+Algorithme BadAssign
+Variables
+    r: reel
+    i: entier
+Debut
+    r = 7.5
+    i = r / 2
+Fin
+"#;
+    let diags = semantic(incompatible_assign);
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.message.contains("Cannot assign reel to variable 'i'")),
+        "{diags:?}"
+    );
+
+    let zero_real = "Algorithme ZeroReal\nDebut\nEcrire(5.0 / 0.0)\nFin";
+    assert!(
+        run(zero_real)
+            .unwrap_err()
+            .message
+            .contains("Division by zero for operator '/'")
+    );
 }
 
 #[test]
@@ -663,6 +729,114 @@ Fin
 "#;
     assert!(semantic(source).is_empty());
     assert_eq!(run(source).unwrap(), vec!["é Z", "A", "1"]);
+}
+
+#[test]
+fn registered_native_function_can_call_an_algo_callback() {
+    let source = r#"
+Algorithme NativeCallback
+Fonction Incrementer(value: entier): entier
+Debut
+    Incrementer = value + 1
+FinFonction
+Debut
+    Ecrire(bridge(4))
+Fin
+"#;
+    let program = algo::parse_source(source).unwrap();
+    let mut registry = algo::NativeRegistry::new();
+    registry
+        .register("Bridge", |context, arguments, span| {
+            if arguments.len() != 1 {
+                return Err(Diagnostic::runtime("Bridge expects one value", span));
+            }
+            context.invoke_callback("Incrementer", arguments, span)
+        })
+        .unwrap();
+    let mut output = ExecutionOutput::default();
+    algo::execute_with_native_registry(&program, &mut output, std::path::Path::new("."), &registry)
+        .unwrap();
+    assert_eq!(output.lines, vec!["5"]);
+}
+
+#[test]
+fn native_signature_metadata_enables_static_type_checking() {
+    let program =
+        algo::parse_source("Algorithme NativeTypes\nDebut\nEcrire(NativeDouble(2))\nFin").unwrap();
+    let signature = algo::NativeSignature {
+        name: "NativeDouble".into(),
+        parameters: vec![algo::types::DeclaredType::Simple(
+            algo::types::SimpleType::Integer,
+        )],
+        return_type: Some(algo::types::DeclaredType::Simple(
+            algo::types::SimpleType::Integer,
+        )),
+    };
+    assert!(algo::semantic::analyze_with_native_signatures(&program, &[signature]).is_empty());
+
+    let bad =
+        algo::parse_source("Algorithme NativeTypes\nDebut\nEcrire(NativeDouble(\"two\"))\nFin")
+            .unwrap();
+    let signature = algo::NativeSignature {
+        name: "NativeDouble".into(),
+        parameters: vec![algo::types::DeclaredType::Simple(
+            algo::types::SimpleType::Integer,
+        )],
+        return_type: Some(algo::types::DeclaredType::Simple(
+            algo::types::SimpleType::Integer,
+        )),
+    };
+    assert!(
+        algo::semantic::analyze_with_native_signatures(&bad, &[signature])
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("expects entier"))
+    );
+}
+
+#[test]
+fn registered_native_errors_are_catchable_runtime_diagnostics() {
+    let source = r#"
+Algorithme NativeError
+Debut
+    Essayer
+        Fail()
+    Attraper
+        Ecrire("caught")
+    FinEssayer
+Fin
+"#;
+    let program = algo::parse_source(source).unwrap();
+    let mut registry = algo::NativeRegistry::new();
+    registry
+        .register("Fail", |_context, _arguments, span| {
+            Err(Diagnostic::runtime("native failure", span))
+        })
+        .unwrap();
+    let mut output = ExecutionOutput::default();
+    algo::execute_with_native_registry(&program, &mut output, std::path::Path::new("."), &registry)
+        .unwrap();
+    assert_eq!(output.lines, vec!["caught"]);
+}
+
+#[test]
+fn native_application_lifecycle_runs_shutdown_after_event_failure() {
+    let source = "Algorithme Lifecycle\nDebut\nRunApp()\nFin";
+    let program = algo::parse_source(source).unwrap();
+    let mut registry = algo::NativeRegistry::new();
+    registry
+        .register("RunApp", |context, _arguments, span| {
+            let result = context.run_application(
+                |context| context.write_line("init"),
+                |_context| Err(Diagnostic::runtime("event failed", span)),
+                |context| context.write_line("shutdown"),
+            );
+            result.map(|()| algo::interpreter::Value::Integer(0))
+        })
+        .unwrap();
+    let mut output = ExecutionOutput::default();
+    algo::execute_with_native_registry(&program, &mut output, std::path::Path::new("."), &registry)
+        .unwrap_err();
+    assert_eq!(output.lines, vec!["init", "shutdown"]);
 }
 
 #[test]
@@ -2017,7 +2191,7 @@ Fin
 
 #[test]
 fn recursion_depth_and_procedure_expression_errors_are_safe() {
-    let recursion = r#"
+    let source = r#"
 Algorithme Recurse
 Fonction Forever(n: entier): entier
 Debut
@@ -2027,7 +2201,16 @@ Debut
     Ecrire(Forever(1))
 Fin
 "#;
-    assert_eq!(run(recursion).unwrap_err().category, "Runtime error");
+    // Windows debug builds use a 1 MiB default thread stack, which overflows before
+    // MAX_RECURSION_DEPTH (64) due to unoptimized evaluator stack frames; scope an 8 MiB
+    // stack to this test while preserving the language's recursion limit.
+    let recursion_result = std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || run(source))
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(recursion_result.unwrap_err().category, "Runtime error");
 
     let procedure_expression = r#"
 Algorithme Bad
@@ -3651,4 +3834,30 @@ Fin
     let error = Parser::new(tokens).parse().unwrap_err();
     assert_eq!(error.category, "Syntax error");
     assert!(error.message.contains("Invalid array element type"));
+}
+
+#[test]
+fn executes_standalone_program_without_and_with_algorithme_header() {
+    let without_header = r#"
+Variables
+    x: entier
+Debut
+    x = 7 * 6
+    Ecrire(x)
+Fin
+"#;
+    assert!(semantic(without_header).is_empty());
+    assert_eq!(run(without_header).unwrap(), vec!["42"]);
+
+    let with_header = r#"
+Algorithme Answer
+Variables
+    x: entier
+Debut
+    x = 7 * 6
+    Ecrire(x)
+Fin
+"#;
+    assert!(semantic(with_header).is_empty());
+    assert_eq!(run(with_header).unwrap(), vec!["42"]);
 }

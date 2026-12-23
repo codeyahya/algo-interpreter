@@ -1,0 +1,22 @@
+Algorithme JsonApi
+Importer "Aserve.algo"
+
+Fonction Create(req: Request): Response
+Variables
+    incoming, outgoing: JsonValue
+Debut
+    incoming = parse_json(req.body)
+    outgoing = json_set(json_object(), "received", incoming)
+    Create = json(201, outgoing)
+Fin
+
+fonction WhoAmI(req: Request): Response
+debut 
+    WhoAmI = response(200, "Ich bin Doom")
+fin 
+
+Debut
+    route("POST", "/api/items", "Create")
+    route("GET", "/", "WhoAmI")
+    start_server(8080)
+Fin

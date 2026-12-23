@@ -1,6 +1,7 @@
-use super::IOHandler;
 use super::environment::Environment;
+use super::native::NativeCallbackAction;
 use super::value::Value;
+use super::{IOHandler, NativeContext, NativeRegistry};
 use crate::ast::{
     AssignmentTarget, BinaryOperator, Expression, FunctionDeclaration, ProcedureDeclaration,
     Program, Statement, StructDeclaration, UnaryOperator,
@@ -28,6 +29,7 @@ struct Runtime {
     structs: HashMap<String, StructDeclaration>,
     files: FileManager,
     working_directory: PathBuf,
+    natives: NativeRegistry,
 }
 
 impl Runtime {
@@ -55,7 +57,7 @@ impl Runtime {
         }
     }
 
-    fn new(program: &Program, working_directory: &Path) -> Self {
+    fn new(program: &Program, working_directory: &Path, natives: &NativeRegistry) -> Self {
         let structs: HashMap<String, StructDeclaration> = program
             .struct_declarations
             .iter()
@@ -98,6 +100,7 @@ impl Runtime {
             structs,
             files: FileManager::default(),
             working_directory: working_directory.to_path_buf(),
+            natives: natives.clone(),
         }
     }
 }
@@ -138,6 +141,7 @@ pub fn execute(
     program: &Program,
     io: &mut dyn IOHandler,
     working_directory: &Path,
+    natives: &NativeRegistry,
 ) -> Result<(), Diagnostic> {
     if let Some(import) = program.imports.first() {
         return Err(Diagnostic::import(
@@ -145,7 +149,7 @@ pub fn execute(
             import.span,
         ));
     }
-    let mut runtime = Runtime::new(program, working_directory);
+    let mut runtime = Runtime::new(program, working_directory, natives);
     for constant in &program.constants {
         let value = evaluate(&constant.value, &mut runtime, io)?;
         let ty = match &value {
@@ -504,6 +508,12 @@ fn execute_statement(
                         ))
                     })
                     .map(|_| ())
+            } else if runtime.natives.get(name).is_some() {
+                let mut values = Vec::with_capacity(arguments.len());
+                for argument in arguments {
+                    values.push(evaluate(argument, runtime, io)?);
+                }
+                invoke_native(name, &values, *span, runtime, io).map(|_| ())
             } else {
                 call_procedure(name, arguments, runtime, io, *span)
             }
@@ -871,6 +881,207 @@ fn call_function(
             span,
         )),
     }
+}
+
+fn invoke_native(
+    name: &str,
+    arguments: &[Value],
+    span: crate::lexer::Span,
+    runtime: &mut Runtime,
+    io: &mut dyn IOHandler,
+) -> Result<Value, Diagnostic> {
+    let function = runtime
+        .natives
+        .get(name)
+        .ok_or_else(|| Diagnostic::runtime(format!("Unknown native function '{}'", name), span))?;
+    let working_directory = runtime.working_directory.clone();
+    let mut callback =
+        |action: NativeCallbackAction<'_>, callback_io: &mut dyn IOHandler| match action {
+            NativeCallbackAction::Invoke {
+                function,
+                arguments,
+                span,
+            } => call_function_values(function, arguments, span, runtime, callback_io),
+            NativeCallbackAction::Validate {
+                function,
+                parameters,
+                return_type,
+                span,
+            } => {
+                validate_callback_signature(function, parameters, return_type, span, runtime)?;
+                Ok(Value::Integer(0))
+            }
+        };
+    let mut context = NativeContext::new(io, &working_directory, &mut callback);
+    function(&mut context, arguments, span)
+}
+
+fn validate_callback_signature(
+    name: &str,
+    expected_parameters: &[crate::types::DeclaredType],
+    expected_return_type: Option<&crate::types::DeclaredType>,
+    span: crate::lexer::Span,
+    runtime: &Runtime,
+) -> Result<(), Diagnostic> {
+    if runtime.procedures.contains_key(name) {
+        return Err(Diagnostic::runtime(
+            format!("Procedure '{}' cannot be used as a callback function", name),
+            span,
+        ));
+    }
+    let function = runtime.functions.get(name).ok_or_else(|| {
+        Diagnostic::runtime(format!("Undefined callback function '{}'", name), span)
+    })?;
+    if function.parameters.len() != expected_parameters.len() {
+        return Err(Diagnostic::runtime(
+            format!(
+                "Callback function '{}' expects {} parameter(s), but has {}",
+                name,
+                expected_parameters.len(),
+                function.parameters.len()
+            ),
+            span,
+        ));
+    }
+    if function
+        .parameters
+        .iter()
+        .any(|parameter| parameter.by_reference)
+    {
+        return Err(Diagnostic::runtime(
+            format!(
+                "Callback function '{}' has a var parameter and cannot be called from native code",
+                name
+            ),
+            span,
+        ));
+    }
+    for (parameter, expected) in function.parameters.iter().zip(expected_parameters) {
+        if !declared_types_compatible(&parameter.type_name, expected) {
+            return Err(Diagnostic::type_error(
+                format!(
+                    "Callback function '{}' parameter '{}' has incompatible type",
+                    name, parameter.name
+                ),
+                span,
+            ));
+        }
+    }
+    if let Some(expected_return) = expected_return_type
+        && !declared_types_compatible(&function.return_type, expected_return)
+    {
+        return Err(Diagnostic::type_error(
+            format!("Callback function '{}' has incompatible return type", name),
+            span,
+        ));
+    }
+    Ok(())
+}
+
+fn declared_types_compatible(
+    actual: &crate::types::DeclaredType,
+    expected: &crate::types::DeclaredType,
+) -> bool {
+    use crate::types::DeclaredType;
+    match (actual, expected) {
+        (DeclaredType::Struct(a), DeclaredType::Struct(b)) => a.eq_ignore_ascii_case(b),
+        (DeclaredType::BinaryFile(a), DeclaredType::BinaryFile(b)) => a.eq_ignore_ascii_case(b),
+        _ => actual == expected,
+    }
+}
+
+fn call_function_values(
+    name: &str,
+    arguments: &[Value],
+    span: crate::lexer::Span,
+    runtime: &mut Runtime,
+    io: &mut dyn IOHandler,
+) -> Result<Value, Diagnostic> {
+    if runtime.recursion_depth >= MAX_RECURSION_DEPTH {
+        return Err(Diagnostic::runtime(
+            "Maximum recursion depth exceeded",
+            span,
+        ));
+    }
+    if runtime.procedures.contains_key(name) {
+        return Err(Diagnostic::runtime(
+            format!("Procedure '{}' cannot be used as an expression", name),
+            span,
+        ));
+    }
+    let function = runtime.functions.get(name).cloned().ok_or_else(|| {
+        Diagnostic::runtime(format!("Undefined callback function '{}'", name), span)
+    })?;
+    if function.parameters.len() != arguments.len() {
+        return Err(Diagnostic::runtime(
+            format!(
+                "Function '{}' expects {} arguments, but {} were provided",
+                name,
+                function.parameters.len(),
+                arguments.len()
+            ),
+            span,
+        ));
+    }
+    if function
+        .parameters
+        .iter()
+        .any(|parameter| parameter.by_reference)
+    {
+        return Err(Diagnostic::runtime(
+            format!(
+                "Callback function '{}' has a var parameter and cannot be called from native code",
+                name
+            ),
+            span,
+        ));
+    }
+    for (parameter, value) in function.parameters.iter().zip(arguments) {
+        if !declared_value_matches(&parameter.type_name, value) {
+            return Err(Diagnostic::type_error(
+                format!(
+                    "Argument for parameter '{}' has incompatible type",
+                    parameter.name
+                ),
+                span,
+            ));
+        }
+    }
+    runtime.recursion_depth += 1;
+    runtime.environment.enter_scope();
+    let invocation = (|| {
+        for (parameter, value) in function.parameters.iter().zip(arguments.iter().cloned()) {
+            runtime
+                .environment
+                .declare(&parameter.name, parameter.type_name.clone());
+            runtime.environment.assign(&parameter.name, value, span)?;
+        }
+        for declaration in &function.local_variables {
+            for name in &declaration.names {
+                runtime.declare_initialized(&name.name, declaration.type_name.clone(), name.span);
+            }
+        }
+        runtime.function_frames.push(FunctionFrame {
+            name: function.name.clone(),
+            return_type: function.return_type.clone(),
+            return_value: None,
+        });
+        let result = execute_block(&function.body, runtime, io);
+        let frame = runtime.function_frames.pop();
+        result?;
+        frame.and_then(|frame| frame.return_value).ok_or_else(|| {
+            Diagnostic::runtime(
+                format!(
+                    "Function '{}' reached 'Fin' without assigning a return value",
+                    name
+                ),
+                span,
+            )
+        })
+    })();
+    runtime.environment.leave_scope();
+    runtime.recursion_depth -= 1;
+    invocation
 }
 
 fn deserialize_struct(
@@ -1302,6 +1513,13 @@ fn evaluate(
                     },
                 );
             }
+            if !runtime.functions.contains_key(name) && runtime.natives.get(name).is_some() {
+                let mut values = Vec::with_capacity(arguments.len());
+                for argument in arguments {
+                    values.push(evaluate(argument, runtime, io)?);
+                }
+                return invoke_native(name, &values, *span, runtime, io);
+            }
             call_function(name, arguments, runtime, io, *span)
         }
         Expression::EOF { file, span } => {
@@ -1573,33 +1791,42 @@ fn evaluate_binary(
                 span,
             )),
         },
-        Divide | IntegerDivide => match (left, right) {
+        Divide => match (left, right) {
             (Value::Integer(a), Value::Integer(b)) => {
                 if b == 0 {
                     Err(Diagnostic::runtime(
-                        format!(
-                            "Division by zero for operator '{}'",
-                            if operator == Divide { "/" } else { "div" }
-                        ),
+                        "Division by zero for operator '/'",
                         span,
                     ))
                 } else {
                     a.checked_div(b).map(Value::Integer).ok_or_else(|| {
-                        Diagnostic::runtime(
-                            format!(
-                                "Integer overflow for operator '{}'",
-                                if operator == Divide { "/" } else { "div" }
-                            ),
-                            span,
-                        )
+                        Diagnostic::runtime("Integer overflow for operator '/'", span)
+                    })
+                }
+            }
+            (Value::Real(a), Value::Real(b)) => divide_real(a, b, span),
+            (Value::Real(a), Value::Integer(b)) => divide_real(a, b as f64, span),
+            (Value::Integer(a), Value::Real(b)) => divide_real(a as f64, b, span),
+            _ => Err(Diagnostic::type_error(
+                "Operator '/' requires numeric operands",
+                span,
+            )),
+        },
+        IntegerDivide => match (left, right) {
+            (Value::Integer(a), Value::Integer(b)) => {
+                if b == 0 {
+                    Err(Diagnostic::runtime(
+                        "Division by zero for operator 'div'",
+                        span,
+                    ))
+                } else {
+                    a.checked_div(b).map(Value::Integer).ok_or_else(|| {
+                        Diagnostic::runtime("Integer overflow for operator 'div'", span)
                     })
                 }
             }
             _ => Err(Diagnostic::type_error(
-                format!(
-                    "Operator '{}' requires two entier operands",
-                    if operator == Divide { "/" } else { "div" }
-                ),
+                "Operator 'div' requires two entier operands",
                 span,
             )),
         },
@@ -1696,6 +1923,24 @@ fn numeric_binary(
         BinaryOperator::Multiply => Ok(Value::Real(a * b)),
         BinaryOperator::Power => finite_power(a, b, span),
         _ => Err(Diagnostic::type_error("Unsupported numeric operator", span)),
+    }
+}
+
+fn divide_real(left: f64, right: f64, span: crate::lexer::Span) -> Result<Value, Diagnostic> {
+    if right == 0.0 {
+        return Err(Diagnostic::runtime(
+            "Division by zero for operator '/'",
+            span,
+        ));
+    }
+    let result = left / right;
+    if result.is_finite() {
+        Ok(Value::Real(result))
+    } else {
+        Err(Diagnostic::runtime(
+            "Division produced a non-finite result",
+            span,
+        ))
     }
 }
 

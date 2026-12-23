@@ -1,0 +1,4 @@
+Procedure Hello()
+debut 
+    Ecrire("Hello World")
+fin 

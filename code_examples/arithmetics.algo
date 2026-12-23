@@ -7,4 +7,9 @@ Debut
     Ecrire("Enter a number: ")
     Lire(numb)
     Ecrire("You entered: ", numb)
+
+    Si numb > 0 Alors
+        Ecrire("The number is positive.")
+    FinSi
+    
 Fin

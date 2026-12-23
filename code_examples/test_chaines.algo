@@ -1,11 +1,14 @@
 Algorithme TestChaines
+Importer "test_chaines2.algo"
 
 Variables
     chn, ch1, ch2, ch3: chaine
     c: caractere
     n: entier
 
+
 Debut
+    Hello()
     Ecrire("ASCII :", Asc("A"), asc("a"))
     Ecrire("Car :", Car(65), Car(97))
     Ecrire("Succ/Pred :", Succ("a"), Pred("b"))
@@ -23,7 +26,7 @@ Debut
     ch2 = "AA"
     Insert(ch1, ch2, 2)
     Ecrire("Insert :", ch2)
-
+    
     n = 2026
     Convch(n, chn)
     Ecrire("Convch procedure :", chn)

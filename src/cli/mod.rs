@@ -13,7 +13,7 @@ pub struct Project {
 }
 
 pub fn usage() -> &'static str {
-    "Usage:\n  algo <program.algo> [--quiet] [--diagnostics-format human|json]\n  algo new <name> | init | run [file.algo] | check [file.algo]\n  algo build | clean | info | help | --version\n\nCommands:\n  new <name>     Create a project in a new directory\n  init           Initialize the current directory\n  run [file]     Run the project entry or a project-relative file\n  check [file]   Validate source without running it\n  build          Prepare build/<project-name> for distribution\n  clean          Remove the generated build directory\n  info           Show project metadata\n\nExamples:\n  algo program.algo\n  algo new MyApplication\n  algo run src/test.algo\n  algo check src/main.algo\n"
+    "Usage:\n  algo <program.algo> [--check] [--quiet] [--diagnostics-format human|json]\n       [--import-root <dir>] [--native-manifest <manifest.json>]\n  algo new <name> | init | run [file.algo] | check [file.algo]\n  algo build | clean | info | help | --version\n\nCommands:\n  new <name>     Create a project in a new directory\n  init           Initialize the current directory\n  run [file]     Run the project entry or a project-relative file\n  check [file]   Validate source without running it\n  build          Prepare build/<project-name> for distribution\n  clean          Remove the generated build directory\n  info           Show project metadata\n\nExamples:\n  algo program.algo\n  algo --check server.algo --native-manifest aserve.manifest.json\n  algo new MyApplication\n  algo run src/test.algo\n  algo check src/main.algo\n"
 }
 
 pub fn normalize_identifier(name: &str) -> String {

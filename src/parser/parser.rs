@@ -372,16 +372,6 @@ impl Parser {
     fn parse_file(&mut self, allow_fragment: bool) -> Result<Program, Diagnostic> {
         self.skip_newlines();
         let has_header = self.keyword("Algorithme");
-        if !has_header && !allow_fragment {
-            let diagnostic = Diagnostic::parser(
-                "Every program must start with 'Algorithme'",
-                self.current().span,
-            );
-            if !self.recovering {
-                return Err(diagnostic);
-            }
-            self.diagnostics.push(diagnostic);
-        }
         let name = if has_header {
             self.advance();
             if !self.identifier()
@@ -407,8 +397,10 @@ impl Parser {
             } else {
                 self.advance().text.clone()
             }
-        } else {
+        } else if allow_fragment {
             "_module".to_string()
+        } else {
+            String::new()
         };
 
         self.skip_newlines();
@@ -636,7 +628,17 @@ impl Parser {
             }
         }
 
-        if !self.keyword("Debut") && allow_fragment && self.check(TokenKind::EndOfFile) {
+        let has_declarations = !imports.is_empty()
+            || !constants.is_empty()
+            || !type_declarations.is_empty()
+            || !struct_declarations.is_empty()
+            || !variables.is_empty()
+            || !procedures.is_empty()
+            || !functions.is_empty();
+        if !self.keyword("Debut")
+            && (allow_fragment || (!has_header && has_declarations))
+            && self.check(TokenKind::EndOfFile)
+        {
             return Ok(Program {
                 name,
                 imports,
@@ -1228,6 +1230,11 @@ impl Parser {
             .cloned()
         {
             DeclaredType::Array(array_type)
+        } else if self
+            .named_struct_types
+            .contains_key(&return_text.to_ascii_lowercase())
+        {
+            DeclaredType::Struct(return_text)
         } else if return_text.eq_ignore_ascii_case("tableau") {
             self.parse_array_type_after_keyword()?
         } else {
@@ -2445,5 +2452,123 @@ mod tests {
         assert!(recovered.diagnostics.is_empty());
         assert_eq!(recovered.program(), &strict);
         assert_eq!(recovered.into_program().unwrap(), strict);
+    }
+
+    #[test]
+    fn parses_standalone_program_without_and_with_algorithme_header() {
+        let without_header = "Variables\nx: entier\nDebut\nx = 42\nEcrire(x)\nFin";
+        let parsed = Parser::new(Lexer::new(without_header).tokenize().unwrap())
+            .parse()
+            .expect("headerless standalone program should parse");
+        assert_eq!(parsed.name, "");
+        assert_eq!(parsed.variables.len(), 1);
+        assert_eq!(parsed.statements.len(), 2);
+
+        let recovered = recover(without_header);
+        assert!(recovered.diagnostics.is_empty());
+        assert_eq!(recovered.program(), &parsed);
+
+        let with_header = "Algorithme Named\nVariables\nx: entier\nDebut\nx = 42\nEcrire(x)\nFin";
+        let parsed_named = Parser::new(Lexer::new(with_header).tokenize().unwrap())
+            .parse()
+            .expect("headered standalone program should parse");
+        assert_eq!(parsed_named.name, "Named");
+        assert_eq!(parsed_named.variables.len(), 1);
+        assert_eq!(parsed_named.statements.len(), 2);
+    }
+
+    #[test]
+    fn parses_module_without_and_with_algorithme_header() {
+        let without_header =
+            "Fonction Double(n: entier): entier\nDebut\nDouble = n * 2\nFinFonction";
+        let parsed = Parser::new(Lexer::new(without_header).tokenize().unwrap())
+            .parse_module()
+            .expect("headerless module should parse");
+        assert_eq!(parsed.name, "_module");
+        assert_eq!(parsed.functions.len(), 1);
+        assert!(parsed.statements.is_empty());
+
+        let with_header = "Algorithme MathMod\nFonction Double(n: entier): entier\nDebut\nDouble = n * 2\nFinFonction";
+        let parsed_named = Parser::new(Lexer::new(with_header).tokenize().unwrap())
+            .parse_module()
+            .expect("headered module should parse");
+        assert_eq!(parsed_named.name, "MathMod");
+        assert_eq!(parsed_named.functions.len(), 1);
+        assert!(parsed_named.statements.is_empty());
+    }
+
+    #[test]
+    fn parses_headerless_declaration_only_files_without_requiring_debut() {
+        let proc_only = "Procedure Hello()\ndebut\n    Ecrire(\"Hello World\")\nfin";
+        let parsed = Parser::new(Lexer::new(proc_only).tokenize().unwrap())
+            .parse()
+            .expect("headerless procedure-only file should parse");
+        assert_eq!(parsed.name, "");
+        assert_eq!(parsed.procedures.len(), 1);
+        assert!(parsed.statements.is_empty());
+
+        let recovered = recover(proc_only);
+        assert!(recovered.diagnostics.is_empty());
+        assert_eq!(recovered.program(), &parsed);
+
+        let vars_only = "Variables\nx: entier";
+        let parsed_vars = Parser::new(Lexer::new(vars_only).tokenize().unwrap())
+            .parse()
+            .expect("headerless declaration-only file should parse");
+        assert_eq!(parsed_vars.variables.len(), 1);
+        assert!(parsed_vars.statements.is_empty());
+    }
+
+    #[test]
+    fn preserves_header_and_block_syntax_errors_when_header_is_optional() {
+        let missing_name = Parser::new(
+            Lexer::new("Algorithme\nDebut\nEcrire(1)\nFin")
+                .tokenize()
+                .unwrap(),
+        )
+        .parse()
+        .unwrap_err();
+        assert!(
+            missing_name
+                .message
+                .contains("Expected a program name after 'Algorithme'")
+        );
+
+        let headered_missing_debut = Parser::new(
+            Lexer::new("Algorithme Incomplete\nVariables\nx: entier")
+                .tokenize()
+                .unwrap(),
+        )
+        .parse()
+        .unwrap_err();
+        assert!(headered_missing_debut.message.contains("Expected 'Debut'"));
+
+        let stray_token = Parser::new(Lexer::new("Ecrire(1)").tokenize().unwrap())
+            .parse()
+            .unwrap_err();
+        assert!(stray_token.message.contains("Expected 'Debut'"));
+
+        let missing_fin = Parser::new(Lexer::new("Debut\nEcrire(1)").tokenize().unwrap())
+            .parse()
+            .unwrap_err();
+        assert!(
+            missing_fin
+                .message
+                .contains("Expected 'Fin' at the end of the main block")
+        );
+
+        let trailing = Parser::new(
+            Lexer::new("Debut\nEcrire(1)\nFin\nEcrire(2)")
+                .tokenize()
+                .unwrap(),
+        )
+        .parse()
+        .unwrap_err();
+        assert!(trailing.message.contains("Unexpected content after 'Fin'"));
+
+        let empty = Parser::new(Lexer::new("").tokenize().unwrap())
+            .parse()
+            .unwrap_err();
+        assert!(empty.message.contains("Expected 'Debut'"));
     }
 }

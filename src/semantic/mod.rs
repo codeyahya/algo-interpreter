@@ -88,6 +88,7 @@ pub struct SemanticAnalyzer {
     struct_types: HashMap<String, Vec<(String, DeclaredType, crate::lexer::Span)>>,
     procedures: HashMap<String, crate::ast::ProcedureDeclaration>,
     functions: HashMap<String, crate::ast::FunctionDeclaration>,
+    native_signatures: HashMap<String, crate::interpreter::NativeSignature>,
 }
 
 impl SemanticAnalyzer {
@@ -103,6 +104,7 @@ impl SemanticAnalyzer {
             struct_types: HashMap::new(),
             procedures: HashMap::new(),
             functions: HashMap::new(),
+            native_signatures: HashMap::new(),
         }
     }
 
@@ -498,21 +500,38 @@ impl SemanticAnalyzer {
                     None
                 }
             }
-            BinaryOperator::Divide | BinaryOperator::IntegerDivide => {
+            BinaryOperator::Divide => {
+                if matches!(left, SemanticType::Integer | SemanticType::Real)
+                    && matches!(right, SemanticType::Integer | SemanticType::Real)
+                {
+                    Some(
+                        if left == SemanticType::Real || right == SemanticType::Real {
+                            SemanticType::Real
+                        } else {
+                            SemanticType::Integer
+                        },
+                    )
+                } else {
+                    self.add(
+                        "Type error",
+                        format!(
+                            "Operator '/' requires numeric operands, found {} and {}",
+                            left, right
+                        ),
+                        span,
+                    );
+                    None
+                }
+            }
+            BinaryOperator::IntegerDivide => {
                 if left == SemanticType::Integer && right == SemanticType::Integer {
                     Some(SemanticType::Integer)
                 } else {
                     self.add(
                         "Type error",
                         format!(
-                            "Operator '{}' requires two entier operands, found {} and {}",
-                            if operator == BinaryOperator::Divide {
-                                "/"
-                            } else {
-                                "div"
-                            },
-                            left,
-                            right
+                            "Operator 'div' requires two entier operands, found {} and {}",
+                            left, right
                         ),
                         span,
                     );
@@ -668,6 +687,13 @@ impl SemanticAnalyzer {
             return None;
         }
         let Some(function) = self.functions.get(name).cloned() else {
+            if let Some(signature) = self
+                .native_signatures
+                .get(&name.to_ascii_lowercase())
+                .cloned()
+            {
+                return self.native_call(&signature, arguments, scopes, function_name, span, true);
+            }
             self.add(
                 "Semantic error",
                 format!("Undefined function '{}'", name),
@@ -728,6 +754,66 @@ impl SemanticAnalyzer {
             }
         }
         Some(SemanticType::from(&function.return_type))
+    }
+
+    fn native_call(
+        &mut self,
+        signature: &crate::interpreter::NativeSignature,
+        arguments: &[Expression],
+        scopes: &[Scope],
+        function_name: Option<&str>,
+        span: crate::lexer::Span,
+        expression_context: bool,
+    ) -> Option<SemanticType> {
+        let argument_types: Vec<_> = arguments
+            .iter()
+            .map(|argument| self.expression(argument, scopes, function_name))
+            .collect();
+        if arguments.len() != signature.parameters.len() {
+            self.add(
+                "Type error",
+                format!(
+                    "Native function '{}' expects {} argument(s), but {} were provided",
+                    signature.name,
+                    signature.parameters.len(),
+                    arguments.len()
+                ),
+                span,
+            );
+        }
+        for (index, expected) in signature.parameters.iter().enumerate() {
+            if let Some(actual) = argument_types.get(index).and_then(Clone::clone) {
+                let expected = SemanticType::from(expected);
+                if !expected.compatible_assignment(&actual) {
+                    self.add(
+                        "Type error",
+                        format!(
+                            "Native function '{}' argument {} expects {}, found {}",
+                            signature.name,
+                            index + 1,
+                            expected,
+                            actual
+                        ),
+                        arguments[index].span(),
+                    );
+                }
+            }
+        }
+        match &signature.return_type {
+            Some(return_type) => Some(SemanticType::from(return_type)),
+            None if expression_context => {
+                self.add(
+                    "Type error",
+                    format!(
+                        "Native procedure '{}' cannot be used as an expression",
+                        signature.name
+                    ),
+                    span,
+                );
+                None
+            }
+            None => None,
+        }
     }
 
     fn check_mutating_builtin_statement(
@@ -1308,6 +1394,19 @@ impl SemanticAnalyzer {
                         } else {
                             self.call_expression(name, arguments, scopes, function_name, *span);
                         }
+                    } else if let Some(signature) = self
+                        .native_signatures
+                        .get(&name.to_ascii_lowercase())
+                        .cloned()
+                    {
+                        self.native_call(
+                            &signature,
+                            arguments,
+                            scopes,
+                            function_name,
+                            *span,
+                            false,
+                        );
                     } else {
                         self.add(
                             "Semantic error",
@@ -1483,7 +1582,21 @@ impl SemanticAnalyzer {
 }
 
 pub fn analyze(program: &Program) -> Vec<Diagnostic> {
+    analyze_with_native_signatures(program, &[])
+}
+
+/// Analyze a program while recognizing registered host-provided function signatures.
+/// Native signatures are runtime metadata only; ordinary `analyze` remains unchanged.
+pub fn analyze_with_native_signatures(
+    program: &Program,
+    native_signatures: &[crate::interpreter::NativeSignature],
+) -> Vec<Diagnostic> {
     let mut analyzer = SemanticAnalyzer::new();
+    analyzer.native_signatures = native_signatures
+        .iter()
+        .cloned()
+        .map(|signature| (signature.name.to_ascii_lowercase(), signature))
+        .collect();
     for import in &program.imports {
         analyzer.add(
             "Import error",
