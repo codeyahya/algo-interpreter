@@ -299,20 +299,31 @@ impl<T> Table<T> {
         self.free.push(index);
         Some(value)
     }
+    pub(crate) fn live_ids(&self) -> Vec<i64> {
+        self.slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, slot)| {
+                slot.value
+                    .as_ref()
+                    .map(|_| encode(i as u32, slot.generation, self.kind))
+            })
+            .collect()
+    }
 }
 fn encode(index: u32, generation: u32, kind: u8) -> i64 {
-    (((kind as u64 & 0x3) << 60)
-        | ((generation as u64 & 0x3fff_ffff) << 30)
-        | (index as u64 & 0x3fff_ffff)) as i64
+    (((kind as u64 & 0x7) << 59)
+        | ((generation as u64 & 0x3fff_ffff) << 29)
+        | (index as u64 & 0x1fff_ffff)) as i64
 }
 fn decode(id: i64) -> Option<(u32, u32, u8)> {
     if id <= 0 {
         return None;
     }
     let raw = id as u64;
-    let index = (raw & 0x3fff_ffff) as u32;
-    let generation = ((raw >> 30) & 0x3fff_ffff) as u32;
-    let kind = ((raw >> 60) & 0x3) as u8;
+    let index = (raw & 0x1fff_ffff) as u32;
+    let generation = ((raw >> 29) & 0x3fff_ffff) as u32;
+    let kind = ((raw >> 59) & 0x7) as u8;
     (generation != 0).then_some((index, generation, kind))
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -334,6 +345,7 @@ pub struct Resources {
     textures: Table<TextureResource>,
     next_identity: u64,
     pub fonts: FontStore,
+    pub audio: crate::audio::AudioSystem,
 }
 impl Default for Resources {
     fn default() -> Self {
@@ -342,6 +354,7 @@ impl Default for Resources {
             textures: Table::new(1),
             next_identity: 0,
             fonts: FontStore::default(),
+            audio: crate::audio::AudioSystem::default(),
         }
     }
 }

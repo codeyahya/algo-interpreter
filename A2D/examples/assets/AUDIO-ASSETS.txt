@@ -1,0 +1,1 @@
+The WAV files in this directory whose names start with `audio_` or `music_` were generated specifically for the A2D M7 examples. They contain short synthesized sine tones and are dedicated to the public domain (CC0 1.0). They have no third-party source material.

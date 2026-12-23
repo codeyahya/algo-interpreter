@@ -6,6 +6,10 @@ type Camera2D
 type Image
 type Texture
 type Font
+type Sound
+type Music
+type SoundPlayback
+type MusicPlayback
 type Rectangle
 const KeyA: int = 65
 const KeyB: int = 66
@@ -179,6 +183,39 @@ procedure DrawTexturePro(texture: Texture, source: Rectangle, destination: Recta
 function LoadFont(path: string): Font
 procedure UnloadFont(font: Font)
 procedure SetDefaultFont(font: Font)
+/// Initializes the audio output device. Audio remains disabled until this call or first playback.
+procedure InitializeAudio()
+/// Stops playback, invalidates audio handles, and releases the output device.
+procedure CloseAudio()
+function IsAudioReady(): boolean
+/// Loads supported WAV, OGG Vorbis, MP3, or FLAC sound data asynchronously.
+function LoadSound(path: string): Sound
+function IsSoundReady(sound: Sound): boolean
+procedure UnloadSound(sound: Sound)
+/// Starts an independent overlapping voice. Use SoundPlayback to control that voice.
+function PlaySound(sound: Sound): SoundPlayback
+procedure StopSound(playback: SoundPlayback)
+procedure PauseSound(playback: SoundPlayback)
+procedure ResumeSound(playback: SoundPlayback)
+procedure SetSoundVolume(playback: SoundPlayback, volume: float)
+procedure SetSoundPitch(playback: SoundPlayback, pitch: float)
+procedure SetSoundPan(playback: SoundPlayback, pan: float)
+function IsSoundPlaying(playback: SoundPlayback): boolean
+/// Loads music for streaming playback. WAV, OGG Vorbis, MP3, and FLAC are supported.
+function LoadMusic(path: string): Music
+function IsMusicReady(music: Music): boolean
+procedure UnloadMusic(music: Music)
+function PlayMusic(music: Music, looping: boolean): MusicPlayback
+procedure StopMusic(playback: MusicPlayback)
+procedure PauseMusic(playback: MusicPlayback)
+procedure ResumeMusic(playback: MusicPlayback)
+procedure SetMusicVolume(playback: MusicPlayback, volume: float)
+procedure SetMusicPitch(playback: MusicPlayback, pitch: float)
+function IsMusicPlaying(playback: MusicPlayback): boolean
+function GetMusicTimePlayed(playback: MusicPlayback): float
+function GetMusicTimeLength(playback: MusicPlayback): float
+procedure SetMasterVolume(volume: float)
+function GetMasterVolume(): float
 /// Draws with the selected default font, or the platform sans-serif font.
 procedure DrawText(text: string, position: Vector2, fontSize: float, color: Color)
 /// Character and line spacing are extra logical pixels per glyph and line.

@@ -1,0 +1,62 @@
+Importer "A2D.algoxh"
+
+Algorithme Music
+Variables
+    window: Window
+    track: Music
+    playback: MusicPlayback
+    labelColor: Color
+    playing: booleen
+    progress: reel
+    font: Font
+Procedure Init()
+Debut
+    font = LoadFont("assets/ARCADE_N.TTF")
+    SetDefaultFont(font) 
+    track = LoadMusic("assets/music_loop.wav")
+    labelColor = CreateColor(235, 240, 255, 255)
+    playing = faux
+    progress = 0
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsMusicReady(track) Alors
+        Si IsKeyPressed(KeySpace) Alors
+            playback = PlayMusic(track, vrai)
+            playing = vrai
+        FinSi
+        Si playing Alors
+            Si GetMusicTimeLength(playback) > 0 Alors
+                progress = GetMusicTimePlayed(playback) / GetMusicTimeLength(playback)
+                Si progress > 1 Alors progress = 1 FinSi
+            FinSi
+            Si IsKeyPressed(KeyP) Alors PauseMusic(playback) FinSi
+            Si IsKeyPressed(KeyR) Alors ResumeMusic(playback) FinSi
+            Si IsKeyPressed(KeyS) Alors 
+                StopMusic(playback) 
+                playing = faux 
+            FinSi
+            Si IsKeyPressed(KeyUp) Alors SetMusicVolume(playback, 0.9) FinSi
+            Si IsKeyPressed(KeyDown) Alors SetMusicVolume(playback, 0.3) FinSi
+        FinSi
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(22, 30, 42, 255))
+    DrawText("A2D Streaming Music", CreateVector(30, 25), 30, labelColor)
+    DrawText("SPACE play loop   P pause   R resume   S stop", CreateVector(30, 88), 19, labelColor)
+    Si playing Alors
+        DrawText("Streamed track position", CreateVector(30, 145), 18, labelColor)
+        DrawRectangle(30, 178, 600, 12, CreateColor(64, 72, 90, 255))
+        DrawRectangle(30, 178, 600 * progress, 12, CreateColor(80, 190, 240, 255))
+        DrawText("UP/DOWN changes music volume", CreateVector(30, 230), 17, labelColor)
+    Sinon
+        DrawText("Waiting for audio or press SPACE to play", CreateVector(30, 145), 18, labelColor)
+    FinSi
+Fin
+Debut
+    window = CreateWindow("A2D Music", 1020, 400)
+    Run()
+    UnloadFont(font)
+Fin

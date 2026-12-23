@@ -1,6 +1,7 @@
 //! Native 2D primitives for Algo. Framework registration is explicit; importing a
 //! declaration file never loads this crate or executes native code.
 pub mod application;
+pub mod audio;
 pub mod camera;
 pub mod color;
 pub mod fonts;

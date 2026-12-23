@@ -99,3 +99,11 @@ cargo fmt --manifest-path A2D/Cargo.toml -- --check
 cargo check --manifest-path A2D/Cargo.toml
 cargo test --manifest-path A2D/Cargo.toml
 ```
+
+## Audio (M7)
+
+M7 uses Kira with CPAL output and Symphonia decoding. Sound effects are decoded on A2D's audio worker and may overlap; music uses Kira's streaming decoder. The worker owns the device manager and all playback handles, so Algo calls queue commands without blocking the render/event thread. The device is opened only by `InitializeAudio` or first playback, leaving graphics-only programs independent of audio hardware. `Run` closes the device and invalidates outstanding audio handles on shutdown; asset handles should not be used after `Run` returns.
+
+`LoadSound` and `LoadMusic` return typed generational handles and begin loading asynchronously. Poll `IsSoundReady` or `IsMusicReady` before playback when you need a loading state. `PlaySound` and `PlayMusic` return per-playback handles. Volume and master volume use `0.0..1.0`, pitch uses `0.25..4.0`, and sound pan uses `-1.0..1.0`. `PlayMusic(music, true)` loops the stream. Supported codecs are WAV PCM, OGG Vorbis, MP3, and FLAC through Symphonia; these features are selected explicitly in the A2D manifest. Included generated example WAVs are CC0; see `examples/assets/AUDIO-ASSETS.txt`.
+
+Run `Audio.algo`, `Music.algo`, and `AudioControls.algo` through the A2D runner. They use generated local assets and demonstrate asynchronous loading, overlapping effects, looping music, playback control, panning, pitch and master volume.

@@ -1,6 +1,10 @@
 use crate::{
     Color,
     application::{Scene, SceneGeometryError, SharedScene, run_callbacks},
+    audio::{
+        validate_pan as validate_audio_pan, validate_pitch as validate_audio_pitch,
+        validate_unit as validate_audio_unit,
+    },
     geometry::{self, BlendMode, ScissorRect, Vertex},
     images::{Filter, ImageError, Resources, Wrap},
     input::{Cursor, InputState, SharedInput},
@@ -187,6 +191,7 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
     register_camera_natives(registry, &scene)?;
     register_image_texture_natives(registry, &scene)?;
     register_font_natives(registry, &scene)?;
+    register_audio_natives(registry, &scene)?;
     for (name, query) in [
         (
             "IsKeyDown",
@@ -382,7 +387,9 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
         if !args.is_empty() {
             return Err(algo::Diagnostic::runtime("Run expects no arguments", span));
         }
-        run_callbacks(state.clone(), input.clone(), context)?;
+        let run_result = run_callbacks(state.clone(), input.clone(), context);
+        state.borrow().resources.borrow_mut().audio.close();
+        run_result?;
         Ok(Value::Boolean(true))
     })?;
     registry.set_metadata(
@@ -1385,6 +1392,321 @@ fn register_image_texture_natives(
         &f,
     )?;
     register_rectangle_value(registry, &rectangle, &f)?;
+    Ok(())
+}
+
+fn register_audio_natives(
+    registry: &mut NativeRegistry,
+    scene: &SharedScene,
+) -> Result<(), String> {
+    use crate::audio::{Action as A, PlaybackKind as K};
+    let resources = scene.borrow().resources.clone();
+    let string = DeclaredType::Simple(SimpleType::String);
+    let boolean = DeclaredType::Simple(SimpleType::Boolean);
+    let float = real();
+    let sound = custom("Sound");
+    let music = custom("Music");
+    let sv = custom("SoundPlayback");
+    let mv = custom("MusicPlayback");
+    {
+        let r = resources.clone();
+        registry.register_typed("InitializeAudio", vec![], None, move |_, args, span| {
+            if !args.is_empty() {
+                return Err(algo::Diagnostic::runtime(
+                    "InitializeAudio expects no arguments",
+                    span,
+                ));
+            }
+            r.borrow_mut()
+                .audio
+                .initialize()
+                .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            Ok(Value::Boolean(true))
+        })?;
+        let r = resources.clone();
+        registry.register_typed("CloseAudio", vec![], None, move |_, args, span| {
+            if !args.is_empty() {
+                return Err(algo::Diagnostic::runtime(
+                    "CloseAudio expects no arguments",
+                    span,
+                ));
+            }
+            r.borrow_mut().audio.close();
+            Ok(Value::Boolean(true))
+        })?;
+        let r = resources.clone();
+        registry.register_typed(
+            "IsAudioReady",
+            vec![],
+            Some(boolean.clone()),
+            move |_, args, span| {
+                if !args.is_empty() {
+                    return Err(algo::Diagnostic::runtime(
+                        "IsAudioReady expects no arguments",
+                        span,
+                    ));
+                }
+                Ok(Value::Boolean(r.borrow().audio.is_ready()))
+            },
+        )?;
+    }
+    for (name, is_music) in [("LoadSound", false), ("LoadMusic", true)] {
+        let r = resources.clone();
+        let ty = if is_music {
+            music.clone()
+        } else {
+            sound.clone()
+        };
+        registry.register_typed(
+            name,
+            vec![string.clone()],
+            Some(ty),
+            move |ctx, args, span| {
+                let p = arg_string(args, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let p = resolve_asset(ctx.working_directory(), p);
+                let mut r = r.borrow_mut();
+                let id = if is_music {
+                    r.audio.load_music(&p)
+                } else {
+                    r.audio.load_sound(&p)
+                }
+                .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                Ok(handle_value(if is_music { "Music" } else { "Sound" }, id))
+            },
+        )?;
+    }
+    for (name, is_music) in [("UnloadSound", false), ("UnloadMusic", true)] {
+        let r = resources.clone();
+        let ty = if is_music {
+            music.clone()
+        } else {
+            sound.clone()
+        };
+        registry.register_typed(name, vec![ty], None, move |_, args, span| {
+            let id = arg_handle(args, 0, if is_music { "Music" } else { "Sound" })
+                .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let mut r = r.borrow_mut();
+            if is_music {
+                r.audio.unload_music(id)
+            } else {
+                r.audio.unload_sound(id)
+            }
+            .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            Ok(Value::Boolean(true))
+        })?;
+    }
+    for (name, is_music) in [("IsSoundReady", false), ("IsMusicReady", true)] {
+        let r = resources.clone();
+        let ty = if is_music {
+            music.clone()
+        } else {
+            sound.clone()
+        };
+        registry.register_typed(
+            name,
+            vec![ty],
+            Some(boolean.clone()),
+            move |_, args, span| {
+                let id = arg_handle(args, 0, if is_music { "Music" } else { "Sound" })
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let r = r.borrow();
+                Ok(Value::Boolean(
+                    if is_music {
+                        r.audio.music_ready(id)
+                    } else {
+                        r.audio.sound_ready(id)
+                    }
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                ))
+            },
+        )?;
+    }
+    for (name, is_music) in [("PlaySound", false), ("PlayMusic", true)] {
+        let r = resources.clone();
+        let ty = if is_music {
+            music.clone()
+        } else {
+            sound.clone()
+        };
+        let ret = if is_music { mv.clone() } else { sv.clone() };
+        let params = if is_music {
+            vec![ty, boolean.clone()]
+        } else {
+            vec![ty]
+        };
+        registry.register_typed(name, params, Some(ret), move |_, args, span| {
+            let id = arg_handle(args, 0, if is_music { "Music" } else { "Sound" })
+                .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let mut r = r.borrow_mut();
+            let v = if is_music {
+                r.audio.play_music(
+                    id,
+                    arg_bool(args, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                )
+            } else {
+                r.audio.play_sound(id)
+            }
+            .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            Ok(handle_value(
+                if is_music {
+                    "MusicPlayback"
+                } else {
+                    "SoundPlayback"
+                },
+                v,
+            ))
+        })?;
+    }
+    for (name, kind, action) in [
+        ("StopSound", K::Sound, A::Stop),
+        ("PauseSound", K::Sound, A::Pause),
+        ("ResumeSound", K::Sound, A::Resume),
+        ("StopMusic", K::Music, A::Stop),
+        ("PauseMusic", K::Music, A::Pause),
+        ("ResumeMusic", K::Music, A::Resume),
+    ] {
+        let r = resources.clone();
+        let ty = if matches!(kind, K::Sound) {
+            sv.clone()
+        } else {
+            mv.clone()
+        };
+        let expected = if matches!(kind, K::Sound) {
+            "SoundPlayback"
+        } else {
+            "MusicPlayback"
+        };
+        registry.register_typed(name, vec![ty], None, move |_, args, span| {
+            let id =
+                arg_handle(args, 0, expected).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            r.borrow_mut()
+                .audio
+                .control(id, kind, action)
+                .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            Ok(Value::Boolean(true))
+        })?;
+    }
+    for (name, kind, mode) in [
+        ("SetSoundVolume", K::Sound, 0),
+        ("SetSoundPitch", K::Sound, 1),
+        ("SetSoundPan", K::Sound, 2),
+        ("SetMusicVolume", K::Music, 0),
+        ("SetMusicPitch", K::Music, 1),
+    ] {
+        let r = resources.clone();
+        let ty = if matches!(kind, K::Sound) {
+            sv.clone()
+        } else {
+            mv.clone()
+        };
+        let expected = if matches!(kind, K::Sound) {
+            "SoundPlayback"
+        } else {
+            "MusicPlayback"
+        };
+        registry.register_typed(name, vec![ty, float.clone()], None, move |_, args, span| {
+            let id =
+                arg_handle(args, 0, expected).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let v = arg_num(args, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            let action = match mode {
+                0 => {
+                    validate_audio_unit(v, "volume")
+                        .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                    A::Volume(v)
+                }
+                1 => {
+                    validate_audio_pitch(v).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                    A::Pitch(v)
+                }
+                _ => {
+                    validate_audio_pan(v).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                    A::Pan(v)
+                }
+            };
+            r.borrow_mut()
+                .audio
+                .control(id, kind, action)
+                .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+            Ok(Value::Boolean(true))
+        })?;
+    }
+    for (name, kind) in [("IsSoundPlaying", K::Sound), ("IsMusicPlaying", K::Music)] {
+        let r = resources.clone();
+        let ty = if matches!(kind, K::Sound) {
+            sv.clone()
+        } else {
+            mv.clone()
+        };
+        let expected = if matches!(kind, K::Sound) {
+            "SoundPlayback"
+        } else {
+            "MusicPlayback"
+        };
+        registry.register_typed(
+            name,
+            vec![ty],
+            Some(boolean.clone()),
+            move |_, args, span| {
+                let id = arg_handle(args, 0, expected)
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                Ok(Value::Boolean(
+                    r.borrow()
+                        .audio
+                        .is_playing(id, kind)
+                        .map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                ))
+            },
+        )?;
+    }
+    for (name, length) in [("GetMusicTimePlayed", false), ("GetMusicTimeLength", true)] {
+        let r = resources.clone();
+        registry.register_typed(
+            name,
+            vec![mv.clone()],
+            Some(float.clone()),
+            move |_, args, span| {
+                let id = arg_handle(args, 0, "MusicPlayback")
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                Ok(Value::Real(
+                    r.borrow()
+                        .audio
+                        .music_time(id, length)
+                        .map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                ))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "SetMasterVolume",
+            vec![float.clone()],
+            None,
+            move |_, args, span| {
+                let v = arg_num(args, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .audio
+                    .set_master(v)
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+        let r = resources.clone();
+        registry.register_typed(
+            "GetMasterVolume",
+            vec![],
+            Some(float),
+            move |_, args, span| {
+                if !args.is_empty() {
+                    return Err(algo::Diagnostic::runtime(
+                        "GetMasterVolume expects no arguments",
+                        span,
+                    ));
+                }
+                Ok(Value::Real(r.borrow().audio.master() as f64))
+            },
+        )?;
+    }
     Ok(())
 }
 

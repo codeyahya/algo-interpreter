@@ -1,0 +1,68 @@
+Importer "A2D.algoxh"
+
+Algorithme AudioControls
+Variables
+    window: Window
+    click: Sound
+    music: Music
+    effect: SoundPlayback
+    track: MusicPlayback
+    bg: Color
+    ink: Color
+    master: reel
+    started: booleen
+Procedure Init()
+Debut
+    click = LoadSound("assets/audio_click.wav")
+    music = LoadMusic("assets/music_loop.wav")
+    bg = CreateColor(20, 24, 36, 255)
+    ink = CreateColor(235, 240, 255, 255)
+    master = 0.7
+    started = faux
+    SetMasterVolume(master)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyPressed(KeyUp) Alors
+        master = master + 0.1
+        Si master > 1 Alors master = 1 FinSi
+        SetMasterVolume(master)
+    FinSi
+    Si IsKeyPressed(KeyDown) Alors
+        master = master - 0.1
+        Si master < 0 Alors master = 0 FinSi
+        SetMasterVolume(master)
+    FinSi
+    Si IsKeyPressed(KeySpace) Et IsSoundReady(click) Alors
+        effect = PlaySound(click)
+        SetSoundVolume(effect, 0.8)
+        SetSoundPan(effect, -0.25)
+    FinSi
+    Si IsMusicReady(music) Alors
+        Si IsKeyPressed(KeyM) Alors
+            track = PlayMusic(music, vrai)
+            started = vrai
+        FinSi
+        Si started Alors
+            Si IsKeyPressed(KeyP) Alors PauseMusic(track) FinSi
+            Si IsKeyPressed(KeyR) Alors ResumeMusic(track) FinSi
+            Si IsKeyPressed(KeyS) Alors StopMusic(track) started = faux FinSi
+        FinSi
+    FinSi
+    Si IsMouseButtonPressed(MouseLeft) Et IsSoundReady(click) Alors
+        effect = PlaySound(click)
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(bg)
+    DrawText("A2D Audio Controls", CreateVector(30, 24), 30, ink)
+    DrawText("UP/DOWN master volume", CreateVector(30, 80), 19, ink)
+    DrawText("SPACE or click: sound effect", CreateVector(30, 114), 19, ink)
+    DrawText("M: start looping music   P: pause   R: resume   S: stop", CreateVector(30, 148), 19, ink)
+    DrawText("Sound effects and streamed music run together.", CreateVector(30, 205), 18, ink)
+Fin
+Debut
+    window = CreateWindow("A2D Audio Controls", 760, 300)
+    Run()
+Fin

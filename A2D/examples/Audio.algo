@@ -1,0 +1,66 @@
+Importer "A2D.algoxh"
+
+Algorithme Audio
+Variables
+    window: Window
+    click: Sound
+    chime: Sound
+    first: SoundPlayback
+    second: SoundPlayback
+    textColor: Color
+    volume: reel
+    pitch: reel
+    started: booleen
+Procedure Init()
+Debut
+    click = LoadSound("assets/audio_click.wav")
+    chime = LoadSound("assets/audio_chime.wav")
+    textColor = CreateColor(235, 240, 255, 255)
+    volume = 0.7
+    pitch = 1.0
+    started = faux
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsSoundReady(click) Alors
+        Si IsKeyPressed(KeySpace) Alors
+            first = PlaySound(click)
+            started = vrai
+            SetSoundVolume(first, volume)
+            SetSoundPitch(first, pitch)
+        FinSi
+        Si IsKeyPressed(KeyEnter) Alors
+            second = PlaySound(chime)
+            SetSoundVolume(second, volume)
+        FinSi
+    FinSi
+    Si IsKeyPressed(KeyUp) Alors
+        volume = volume + 0.1
+        Si volume > 1 Alors volume = 1 FinSi
+    FinSi
+    Si IsKeyPressed(KeyDown) Alors
+        volume = volume - 0.1
+        Si volume < 0 Alors volume = 0 FinSi
+    FinSi
+    Si IsKeyPressed(KeyRight) Alors pitch = pitch + 0.1 FinSi
+    Si IsKeyPressed(KeyLeft) Alors pitch = pitch - 0.1 FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(18, 22, 34, 255))
+    DrawText("A2D Sound Effects", CreateVector(30, 28), 30, textColor)
+    DrawText("SPACE: click   ENTER: chime   UP/DOWN: volume", CreateVector(30, 90), 19, textColor)
+    DrawText("LEFT/RIGHT: pitch", CreateVector(30, 124), 19, textColor)
+    DrawText("Sound assets load asynchronously; the same sound can overlap.", CreateVector(30, 170), 17, textColor)
+    Si started Alors
+        Si IsSoundPlaying(first) Alors
+            DrawText("Latest click voice is playing", CreateVector(30, 215), 17, textColor)
+        Sinon
+            DrawText("Latest click voice has finished", CreateVector(30, 215), 17, textColor)
+        FinSi
+    FinSi
+Fin
+Debut
+    window = CreateWindow("A2D Audio", 720, 300)
+    Run()
+Fin

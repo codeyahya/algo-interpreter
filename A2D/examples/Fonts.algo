@@ -11,10 +11,10 @@ Variables
     width: reel
 Procedure Init()
 Debut
-    font = LoadFont("assets/NotoSans-Regular.ttf")
+    font = LoadFont("assets/ARCADE_N.TTF")
     SetDefaultFont(font)
-    background = CreateColor(24, 30, 45, 255)
-    foreground = CreateColor(239, 244, 255, 255)
+    background = CreateColor(0, 0, 0, 255)
+    foreground = CreateColor(255, 0, 250, 255)
     position = CreateVector(36, 48)
     measured = MeasureText("Fonts belong in the drawing loop.", 30)
     width = GetVectorX(measured)
