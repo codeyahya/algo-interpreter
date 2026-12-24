@@ -6,9 +6,12 @@ Variables
     fond: Color
     rouge: Color
     blanc: Color
+    font: Font
 Procedure Init()
 Debut
-    fond = CreateColor(24, 30, 45, 255)
+    font = LoadFont("assets/ARCADE_N.TTF")
+    SetDefaultFont(font)
+    fond = CreateColor(10, 10, 10, 255)
     rouge = CreateColor(230, 70, 80, 255)
     blanc = CreateColor(245, 245, 245, 255)
 Fin
@@ -20,8 +23,10 @@ Debut
     ClearBackground(fond)
     DrawRectangle(100, 100, 240, 140, rouge)
     DrawCircle(500, 260, 75, blanc)
+    DrawText("Hello World", CreateVector(16, 16), 16, CreateColor(230, 230, 0, 255))
 Fin
 Debut
     fenetre = CreateWindow("A2D Hello Window", 800, 600)
     Run()
+    UnloadFont(font)
 Fin

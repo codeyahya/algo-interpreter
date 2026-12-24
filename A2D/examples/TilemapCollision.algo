@@ -1,0 +1,53 @@
+Importer "A2D.algoxh"
+Algorithme TilemapCollision
+Variables
+    window: Window
+    worldMap: Tilemap
+    physics: PhysicsWorld
+    player: PhysicsBody
+    camera: Camera2D
+    background: Color
+    velocity: Vector2
+Procedure Init()
+Debut
+    worldMap = LoadTilemap("assets/world.tmj")
+    physics = CreatePhysicsWorld(50)
+    SetPhysicsGravity(physics, CreateVector(0, 0))
+    BuildTilemapCollision(worldMap, physics)
+    player = CreateBody(physics, 1, CreateVector(120, 100))
+    CreateCircleCollider(player, 8)
+    camera = CreateCamera2D(CreateVector(192, 128), CreateVector(400, 300), 0, 1)
+    background = CreateColor(19, 27, 40, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    velocity = CreateVector(0, 0)
+    Si IsKeyDown(KeyA) Alors
+        velocity = CreateVector(-120, GetVectorY(velocity))
+    FinSi
+    Si IsKeyDown(KeyD) Alors
+        velocity = CreateVector(120, GetVectorY(velocity))
+    FinSi
+    Si IsKeyDown(KeyW) Alors
+        velocity = CreateVector(GetVectorX(velocity), -120)
+    FinSi
+    Si IsKeyDown(KeyS) Alors
+        velocity = CreateVector(GetVectorX(velocity), 120)
+    FinSi
+    SetBodyVelocity(player, velocity)
+    camera = SetCameraTarget(camera, GetBodyPosition(player))
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginCamera2D(camera)
+        DrawTilemap(worldMap)
+        DrawCircle(GetVectorX(GetBodyPosition(player)), GetVectorY(GetBodyPosition(player)), 8, CreateColor(245, 180, 65, 255))
+        DrawPhysicsDebug()
+    EndCamera2D()
+    DrawText("WASD moves a physics body; generated static colliders come from solid tile properties", CreateVector(14, 16), 16, CreateColor(255, 255, 255, 255))
+Fin
+Debut
+    window = CreateWindow("A2D M12 Tilemap Collision", 800, 600)
+    Run()
+Fin

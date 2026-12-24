@@ -1,0 +1,3 @@
+# Audio
+
+Audio is optional and initializes on `InitializeAudio` or first playback, so graphics-only programs do not require an audio device. Kira/CPAL playback runs through an audio worker; sound and music loads are asynchronous. Poll `IsSoundReady` or `IsMusicReady` when readiness matters. Sound effects may overlap; music supports looping. Supported formats are WAV, OGG Vorbis, MP3 and FLAC. Volume and master volume range 0–1, pitch 0.25–4, pan −1–1. `Run` shutdown closes audio and invalidates audio handles. See `Audio.algo`, `Music.algo`, `AudioControls.algo` and [reference](reference/FUNCTIONS.md).

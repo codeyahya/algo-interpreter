@@ -1,0 +1,3 @@
+# Errors and validation
+
+Invalid native arguments, invalid dimensions, out-of-range pixel/crop requests, missing/corrupt assets, stale handles, shader validation failures and callback errors surface as Algo runtime diagnostics. `Run` validates lifecycle callback signatures before opening the loop. Some getters use sentinel values as specified by their subsystem (for example empty input queues return zero); do not assume all failures use sentinels. Algo runtime errors can be handled with `Essayer`/`Attraper`; syntax, semantic and import errors happen before runtime. Consult exact declarations and implementation for each call's constraints.

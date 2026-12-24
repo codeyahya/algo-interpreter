@@ -25,6 +25,7 @@ type GameState
 type GameScene
 type GameLevel
 type Entity
+type Tilemap
 const KeyA: int = 65
 const KeyB: int = 66
 const KeyC: int = 67
@@ -529,3 +530,44 @@ function GetGameTime(): float
 /// Fixed update callbacks use this scheduler. Physics keeps its existing per-world fixed-step accumulator and is advanced only once per frame.
 procedure SetGameFixedTimeStep(step: float, maxUpdatesPerFrame: int)
 function GetGameInterpolationAlpha(): float
+
+/// M12 orthogonal tilemaps use integer cell coordinates and world-space logical pixels.
+/// CreateTilemap chunk dimensions define spatial indexing groups; maps remain optional.
+function CreateTilemap(name: string, columns: int, rows: int, tileWidth: int, tileHeight: int, origin: Vector2, chunkWidth: int, chunkHeight: int): Tilemap
+/// Loads finite orthogonal Tiled JSON; external JSON tilesets and their images resolve relative to the file containing each reference.
+function LoadTilemap(path: string): Tilemap
+/// Unloads map-owned textures and generated static collision bodies. Manually supplied textures remain caller-owned.
+procedure UnloadTilemap(map: Tilemap)
+/// Adds a validated uniform-grid tileset using a caller-owned Texture. Returns a zero-based tileset index.
+function AddTilemapTileset(map: Tilemap, name: string, texture: Texture, tileWidth: int, tileHeight: int, margin: int, spacing: int): int
+function CreateTileLayer(map: Tilemap, name: string): int
+/// A negative tileId clears the cell; otherwise tilesetIndex and tileId are zero-based.
+procedure SetMapTile(map: Tilemap, layerIndex: int, x: int, y: int, tilesetIndex: int, tileId: int)
+/// Returns the local tile ID, or -1 when the cell is empty.
+function GetMapTile(map: Tilemap, layerIndex: int, x: int, y: int): int
+/// Emits visible tiles in layer order into the regular A2D draw batches. Call in Draw().
+function DrawTilemap(map: Tilemap): int
+function GetTilemapDimensions(map: Tilemap): Vector2
+function TileToWorld(map: Tilemap, tileX: int, tileY: int): Vector2
+function WorldToTile(map: Tilemap, worldPosition: Vector2): Vector2
+procedure SetTileLayerVisible(map: Tilemap, layerIndex: int, visible: boolean)
+procedure SetTileLayerOpacity(map: Tilemap, layerIndex: int, opacity: float)
+procedure SetTileLayerOffset(map: Tilemap, layerIndex: int, offset: Vector2)
+/// Moves an existing tile/object layer within the ordered draw/data stack.
+procedure MoveTilemapLayer(map: Tilemap, fromIndex: int, toIndex: int)
+/// Tile properties supply navigation metadata; solid tiles are merged into horizontal static collision runs.
+procedure SetTileNavigation(map: Tilemap, tilesetIndex: int, tileId: int, walkable: boolean, movementCost: float)
+/// Returns [walkable as 1/0, movement cost]. Unconfigured tiles default to walkable at cost 1.
+function GetTileNavigation(map: Tilemap, tilesetIndex: int, tileId: int): Vector2
+procedure SetTileSolid(map: Tilemap, tilesetIndex: int, tileId: int, solid: boolean)
+function BuildTilemapCollision(map: Tilemap, world: PhysicsWorld): int
+function GetMapObjectCount(map: Tilemap, layerIndex: int): int
+function GetMapObjectName(map: Tilemap, layerIndex: int, objectIndex: int): string
+function GetMapObjectType(map: Tilemap, layerIndex: int, objectIndex: int): string
+function GetMapObjectPosition(map: Tilemap, layerIndex: int, objectIndex: int): Vector2
+function GetMapObjectSize(map: Tilemap, layerIndex: int, objectIndex: int): Vector2
+function GetMapObjectRotation(map: Tilemap, layerIndex: int, objectIndex: int): float
+/// Returns a string custom property; missing properties return an empty string and non-string values report a type error.
+function GetMapObjectStringProperty(map: Tilemap, layerIndex: int, objectIndex: int, propertyName: string): string
+/// Creates one M11 entity per object in the selected object layer, using object name/type and position.
+function CreateEntitiesFromMapObjects(map: Tilemap, layerIndex: int): int

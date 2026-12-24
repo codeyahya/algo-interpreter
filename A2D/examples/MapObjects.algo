@@ -1,0 +1,34 @@
+Importer "A2D.algoxh"
+Algorithme MapObjects
+Variables
+    window: Window
+    world: Tilemap
+    runtimeScene: GameScene
+    camera: Camera2D
+    count: entier
+Procedure Init()
+Debut
+    InitializeGameRuntime()
+    runtimeScene = RegisterGameScene("world", "", "", "", "", "")
+    LoadGameScene(runtimeScene)
+    world = LoadTilemap("assets/world.tmj")
+    count = GetMapObjectCount(world, 3)
+    CreateEntitiesFromMapObjects(world, 3)
+    camera = CreateCamera2D(CreateVector(192, 128), CreateVector(400, 300), 0, 1)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(24, 33, 45, 255))
+    BeginCamera2D(camera)
+        DrawTilemap(world)
+    EndCamera2D()
+    DrawText("Object layer loaded; see named spawn and transition markers", CreateVector(14, 16), 22, CreateColor(255, 255, 255, 255))
+    DrawText(GetMapObjectName(world, 3, 0) + " " + GetMapObjectType(world, 3, 0) + " " + GetMapObjectStringProperty(world, 3, 0, "role"), CreateVector(14, 46), 18, CreateColor(250, 220, 160, 255))
+Fin
+Debut
+    window = CreateWindow("A2D M12 Map Objects", 800, 600)
+    Run()
+Fin

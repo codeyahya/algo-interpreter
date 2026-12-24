@@ -1,0 +1,39 @@
+Importer "A2D.algoxh"
+Algorithme TiledImport
+Variables
+    window: Window
+    world: Tilemap
+    camera: Camera2D
+    objects: entier
+    background: Color
+    targetX: reel
+Procedure Init()
+Debut
+    world = LoadTilemap("assets/world.tmj")
+    targetX = 192
+    camera = CreateCamera2D(CreateVector(targetX, 128), CreateVector(400, 300), 0, 1)
+    objects = GetMapObjectCount(world, 3)
+    background = CreateColor(22, 31, 44, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyDown(KeyLeft) Alors
+        targetX = targetX - 140 * deltaTime
+    FinSi
+    Si IsKeyDown(KeyRight) Alors
+        targetX = targetX + 140 * deltaTime
+    FinSi
+    camera = SetCameraTarget(camera, CreateVector(targetX, 128))
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginCamera2D(camera)
+        DrawTilemap(world)
+    EndCamera2D()
+    DrawText("Tiled JSON layers and external JSON tileset loaded", CreateVector(14, 16), 18, CreateColor(255, 255, 255, 255))
+Fin
+Debut
+    window = CreateWindow("A2D M12 Tiled Import", 800, 600)
+    Run()
+Fin

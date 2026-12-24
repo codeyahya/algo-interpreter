@@ -25,6 +25,8 @@ pub mod post_processing_registration;
 pub mod registration;
 pub mod shader_registration;
 pub mod shaders;
+pub mod tilemap;
+pub mod tilemap_registration;
 
 pub use algo::interpreter::NativeRegistry;
 pub use camera::Camera2D;

@@ -1,0 +1,44 @@
+Importer "A2D.algoxh"
+Algorithme BasicTilemap
+Variables
+    window: Window
+    world: Tilemap
+    camera: Camera2D
+    target: Vector2
+    background: Color
+    drawnTiles: entier
+Procedure Init()
+Debut
+    world = LoadTilemap("assets/world.tmj")
+    camera = CreateCamera2D(CreateVector(192, 128), CreateVector(400, 300), 0, 1)
+    background = CreateColor(22, 31, 44, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    target = GetScreenToWorld(camera, CreateVector(400, 300))
+    Si IsKeyDown(KeyA) Alors
+        target = CreateVector(GetVectorX(target) - 180 * deltaTime, GetVectorY(target))
+    FinSi
+    Si IsKeyDown(KeyD) Alors
+        target = CreateVector(GetVectorX(target) + 180 * deltaTime, GetVectorY(target))
+    FinSi
+    Si IsKeyDown(KeyW) Alors
+        target = CreateVector(GetVectorX(target), GetVectorY(target) - 180 * deltaTime)
+    FinSi
+    Si IsKeyDown(KeyS) Alors
+        target = CreateVector(GetVectorX(target), GetVectorY(target) + 180 * deltaTime)
+    FinSi
+    camera = SetCameraTarget(camera, target)
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginCamera2D(camera)
+        drawnTiles = DrawTilemap(world)
+    EndCamera2D()
+    DrawText("A/D/W/S move camera; map draws only visible tiles", CreateVector(14, 16), 20, CreateColor(255, 255, 255, 255))
+Fin
+Debut
+    window = CreateWindow("A2D M12 Basic Tilemap", 800, 600)
+    Run()
+Fin

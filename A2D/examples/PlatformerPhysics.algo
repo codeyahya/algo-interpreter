@@ -67,7 +67,7 @@ Debut
     playerVelocity = GetBodyVelocity(playerBody)
     playerVelocity = CreateVector(horizontal, GetVectorY(playerVelocity))
     grounded = IsColliding(world, playerBody, floorBody) ou IsColliding(world, playerBody, collideBody) 
-    Si grounded Et IsKeyPressed(KeySpace) Alors
+    Si grounded Et IsKeyPressed(KeyUp) Alors
         playerVelocity = CreateVector(horizontal, jumpSpeed)
     FinSi
     SetBodyVelocity(playerBody, playerVelocity)

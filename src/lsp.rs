@@ -226,6 +226,7 @@ fn log_warning(
 struct DocumentContext {
     imported: Vec<ImportedModuleData>,
     sources: Vec<SourceFile>,
+    native_libraries: Vec<modules::NativeLibrary>,
     allow_fragment: bool,
     active_natives: Vec<NativeManifestEntry>,
     diagnostics: Vec<AlgoDiagnostic>,
@@ -242,13 +243,20 @@ fn resolve_document_context(
         return DocumentContext {
             imported: Vec::new(),
             sources: Vec::new(),
+            native_libraries: Vec::new(),
             allow_fragment: false,
             active_natives: Vec::new(),
             diagnostics: lexed.diagnostics,
         };
     }
     let file_path = uri.to_file_path().ok();
-    let frameworks = FrameworkEnvironment::discover(file_path.as_deref(), framework_config.clone());
+    let mut lsp_layer = framework_config.clone().unwrap_or_default();
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(resource_dir) = executable.parent()
+    {
+        lsp_layer.import_roots.push(resource_dir.to_path_buf());
+    }
+    let frameworks = FrameworkEnvironment::discover(file_path.as_deref(), Some(lsp_layer));
     let overrides = document_overrides(documents);
     let allow_fragment = is_imported_module(uri, &lexed.tokens, documents, &overrides, &frameworks);
     let loaded = modules::load_imported_modules(
@@ -282,6 +290,7 @@ fn resolve_document_context(
             return DocumentContext {
                 imported: loaded.imported,
                 sources: loaded.sources,
+                native_libraries: loaded.native_libraries,
                 allow_fragment,
                 active_natives,
                 diagnostics,
@@ -290,6 +299,7 @@ fn resolve_document_context(
     };
     let entry_imports = program.imports.clone();
     modules::merge_imported_declarations(&mut program, imported_programs);
+    modules::install_native_types(&mut program, &loaded.native_libraries);
     let source_by_id: HashMap<u32, &SourceFile> =
         loaded.sources.iter().map(|file| (file.id, file)).collect();
     for diagnostic in semantic::analyze_with_native_signatures(&program, &active_signatures) {
@@ -332,6 +342,7 @@ fn resolve_document_context(
     DocumentContext {
         imported: loaded.imported,
         sources: loaded.sources,
+        native_libraries: loaded.native_libraries,
         allow_fragment,
         active_natives,
         diagnostics,
@@ -367,6 +378,7 @@ fn intelligence_response(
         &document.text,
         &ctx.imported,
         &ctx.sources,
+        &ctx.native_libraries,
         ctx.allow_fragment,
         &ctx.active_natives,
     );
@@ -1339,6 +1351,213 @@ mod tests {
             .unwrap();
         assert_eq!(worker.join().unwrap(), ExitStatus::Clean);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn memory_transport_exposes_imported_algoxh_semantics_and_completion() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("algo_lsp_native_{}_{}", std::process::id(), nonce));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("A2D.algoxh"), include_str!("../A2D/A2D.algoxh")).unwrap();
+        let source = "Importer \"A2D.algoxh\"\nAlgorithme Demo\nVariables\nink: Color\nlight: PointLight\nDebut\nSetLightingEnabled(VRAI)\nDrawRectangle(0, 0, 10, 10, ink)\nDrawText(\"demo\", CreateVector(0, 0), 12, ink)\nEcrire(KeyA + FilterNearest + BlendAdditive)\nFin";
+        let uri = Url::from_file_path(root.join("Demo.algo")).unwrap();
+        let (server, client) = Connection::memory();
+        let worker = thread::spawn(move || run(server).unwrap());
+        client.sender.send(Request::new(1.into(), "initialize".into(), serde_json::json!({
+            "capabilities": {}, "initializationOptions": {"frameworks": {"importRoots": [root.to_string_lossy()]}}
+        })).into()).unwrap();
+        let _ = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        client
+            .sender
+            .send(notification("initialized", serde_json::json!({})))
+            .unwrap();
+        client
+            .sender
+            .send(notification(
+                "textDocument/didOpen",
+                serde_json::json!({
+                    "textDocument": {"uri": uri, "languageId": "algo", "version": 1, "text": source}
+                }),
+            ))
+            .unwrap();
+        let Message::Notification(diagnostics) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected diagnostics")
+        };
+        assert!(
+            diagnostics.params["diagnostics"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{:?}",
+            diagnostics.params["diagnostics"]
+        );
+        let key_position = source.lines().nth(9).unwrap().find("KeyA").unwrap();
+        client.sender.send(Request::new(2.into(), "textDocument/completion".into(), serde_json::json!({
+                    "textDocument": {"uri": uri}, "position": {"line": 9, "character": key_position + 3}
+        })).into()).unwrap();
+        let Message::Response(completion) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected completion response")
+        };
+        let items = completion.result.unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .clone();
+        assert!(
+            items
+                .iter()
+                .any(|item| item["label"] == "KeyA" && item["kind"] == 21)
+        );
+        for (id, prefix, expected) in [
+            (5, "Filter", "FilterNearest"),
+            (6, "SetLight", "SetLightingEnabled"),
+            (7, "CreatePoint", "CreatePointLight"),
+        ] {
+            let (line_number, column) = if prefix == "CreatePoint" {
+                (9, source.lines().nth(9).unwrap().len())
+            } else {
+                let line_number = if prefix == "Filter" { 9 } else { 6 };
+                let line = source.lines().nth(line_number).unwrap();
+                (line_number, line.find(prefix).unwrap() + prefix.len())
+            };
+            client.sender.send(Request::new(id.into(), "textDocument/completion".into(), serde_json::json!({
+                "textDocument": {"uri": uri}, "position": {"line": line_number, "character": column}
+            })).into()).unwrap();
+            let Message::Response(response) = client
+                .receiver
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap()
+            else {
+                panic!("expected prefix completion")
+            };
+            let prefix_items = response.result.unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .clone();
+            let item = prefix_items
+                .iter()
+                .find(|item| item["label"] == expected)
+                .expect("expected imported declaration");
+            if expected == "CreatePointLight" {
+                assert!(item["documentation"].is_string());
+            }
+        }
+        client
+            .sender
+            .send(Request::new(9.into(), "textDocument/hover".into(), serde_json::json!({
+                "textDocument": {"uri": uri}, "position": {"line": 9, "character": key_position + 1}
+            })).into()).unwrap();
+        let Message::Response(hover) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected imported symbol hover")
+        };
+        assert!(
+            hover.result.unwrap()["contents"]["value"]
+                .as_str()
+                .unwrap()
+                .contains("KeyA")
+        );
+        client
+            .sender
+            .send(Request::new(10.into(), "textDocument/definition".into(), serde_json::json!({
+                "textDocument": {"uri": uri}, "position": {"line": 9, "character": key_position + 1}
+            })).into()).unwrap();
+        let Message::Response(definition) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected imported symbol definition")
+        };
+        assert!(
+            definition.result.unwrap()["uri"]
+                .as_str()
+                .unwrap()
+                .ends_with("A2D.algoxh")
+        );
+        client
+            .sender
+            .send(
+                Request::new(
+                    3.into(),
+                    "textDocument/signatureHelp".into(),
+                    serde_json::json!({
+                    "textDocument": {"uri": uri}, "position": {"line": 6, "character": 20}
+                    }),
+                )
+                .into(),
+            )
+            .unwrap();
+        let Message::Response(signature) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected signature response")
+        };
+        assert!(
+            signature.result.unwrap()["signatures"][0]["label"]
+                .as_str()
+                .unwrap()
+                .contains("SetLightingEnabled")
+        );
+        let ordinary_uri = Url::from_file_path(root.join("Ordinary.algo")).unwrap();
+        let ordinary_source = "Algorithme Ordinary\nDebut\nEcrire(1)\nFin";
+        client.sender.send(notification("textDocument/didOpen", serde_json::json!({
+            "textDocument": {"uri": ordinary_uri, "languageId": "algo", "version": 1, "text": ordinary_source}
+        }))).unwrap();
+        let _ = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        client.sender.send(Request::new(8.into(), "textDocument/completion".into(), serde_json::json!({
+            "textDocument": {"uri": ordinary_uri}, "position": {"line": 2, "character": 9}
+        })).into()).unwrap();
+        let Message::Response(ordinary_completion) = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+        else {
+            panic!("expected ordinary completion")
+        };
+        assert!(
+            !ordinary_completion.result.unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["label"] == "KeyA")
+        );
+        client
+            .sender
+            .send(Request::new(4.into(), "shutdown".into(), serde_json::Value::Null).into())
+            .unwrap();
+        let _ = client
+            .receiver
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        client
+            .sender
+            .send(notification("exit", serde_json::Value::Null))
+            .unwrap();
+        assert_eq!(worker.join().unwrap(), ExitStatus::Clean);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

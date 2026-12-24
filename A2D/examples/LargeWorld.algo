@@ -1,0 +1,44 @@
+Importer "A2D.algoxh"
+Algorithme LargeWorld
+Variables
+    window: Window
+    world: Tilemap
+    camera: Camera2D
+    target: Vector2
+    background: Color
+    visible: entier
+Procedure Init()
+Debut
+    world = LoadTilemap("assets/large-world.tmj")
+    camera = CreateCamera2D(CreateVector(2048, 1536), CreateVector(400, 300), 0, 1)
+    background = CreateColor(22, 31, 44, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    target = GetScreenToWorld(camera, CreateVector(400, 300))
+    Si IsKeyDown(KeyLeft) Alors
+        target = CreateVector(GetVectorX(target) - 300 * deltaTime, GetVectorY(target))
+    FinSi
+    Si IsKeyDown(KeyRight) Alors
+        target = CreateVector(GetVectorX(target) + 300 * deltaTime, GetVectorY(target))
+    FinSi
+    Si IsKeyDown(KeyUp) Alors
+        target = CreateVector(GetVectorX(target), GetVectorY(target) - 300 * deltaTime)
+    FinSi
+    Si IsKeyDown(KeyDown) Alors
+        target = CreateVector(GetVectorX(target), GetVectorY(target) + 300 * deltaTime)
+    FinSi
+    camera = SetCameraTarget(camera, target)
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginCamera2D(camera)
+        visible = DrawTilemap(world)
+    EndCamera2D()
+    DrawText("256 x 192 world; camera culls off-screen tiles", CreateVector(14, 16), 20, CreateColor(255, 255, 255, 255))
+Fin
+Debut
+    window = CreateWindow("A2D M12 Large World", 800, 600)
+    Run()
+Fin

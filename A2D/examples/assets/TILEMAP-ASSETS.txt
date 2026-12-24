@@ -1,0 +1,9 @@
+Tilemap example asset license
+============================
+
+terrain.png was drawn specifically for the A2D tilemap examples as a 4-by-4
+pixel-art terrain atlas. terrain.tsj, world.tmj, and large-world.tmj are
+original example map data. These files are dedicated to the public domain under
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/ .
+
+terrain.png is 64 x 64 pixels with 16 x 16 pixel tiles.

@@ -32,6 +32,8 @@ Debut
     wheel = GetMouseWheelMove()
     typedCharacter = GetCharPressed()
     queuedKey = GetKeyPressed()
+
+    
 Fin
 Procedure Draw()
 Debut

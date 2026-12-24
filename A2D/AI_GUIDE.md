@@ -12,3 +12,15 @@
 - Physics remains on its M8 per-world fixed accumulator and is advanced once per application frame. M11 fixed callbacks are a separate gameplay scheduling hook and must not step physics themselves unless intentionally replacing the standard integration.
 
 For examples, use the five `Game*.algo` / `*Management.algo` M11 samples in the A2D `examples` folder and the exact declarations in `A2D.algoxh`.
+
+## Constructing a tile world from supplied assets
+
+1. Inspect the atlas dimensions and identify tile width/height, margin, spacing, and whether the image is a uniform grid. Use `AddTilemapTileset`; it validates the grid against the loaded texture.
+2. Prefer a finite orthogonal Tiled JSON map when one exists. Put external `.tsj` files and images in predictable folders. References resolve relative to the file containing each reference, including an external tileset's image.
+3. Inspect `GetTilemapLayerName` and `GetTilemapLayerKind` in source layer order. Keep ground, decoration, foreground, collision and object layers separate where useful. Configure visibility, opacity, and offsets independently.
+4. Set each solid tile's `solid` boolean property in Tiled or call `SetTileSolid`, then call `BuildTilemapCollision`. Rebuild after collision-relevant tile edits. `GetTileNavigation` exposes walkability and movement cost for future navigation.
+5. Read object name, type, position, dimensions and string properties before calling `CreateEntitiesFromMapObjects`. Initialize M11 and activate its scene first. Add callbacks or other behavior to the created entities in Algo.
+6. Call `DrawTilemap(map)` inside `BeginCamera2D` in `Draw`. Update layer offsets for parallax. Tile draws use active camera, scissor, render target, shader, blend, and lighting state.
+7. In the actual runner, check import errors, tile alignment, camera movement, layer transparency, collision boundaries and runtime logs. Unload each map from its M11 scene unload callback or other owner.
+
+See `TILEMAP_REFERENCE.md` for features the current importer rejects, including infinite maps, compressed layer data, XML `.tsx` tilesets and arbitrary Tiled collision objects.

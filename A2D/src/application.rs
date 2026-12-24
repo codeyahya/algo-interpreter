@@ -672,6 +672,7 @@ impl ApplicationHandler for App<'_, '_> {
                                 let mut resources = scene.resources.borrow_mut();
                                 resources.animations.advance_frame(dt);
                                 resources.particles.advance_frame(dt);
+                                resources.tilemaps.advance_animations(dt);
                             }
                             self.scene.borrow_mut().clear_frame();
                             if let Err(e) = crate::game_registration::draw_game_runtime(

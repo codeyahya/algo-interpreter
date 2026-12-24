@@ -213,6 +213,7 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
     crate::post_processing_registration::register_post_processing_natives(registry, &scene)?;
     crate::lighting_registration::register_lighting_natives(registry, &scene)?;
     crate::game_registration::register_game_natives(registry, &scene)?;
+    crate::tilemap_registration::register_tilemap_natives(registry, &scene)?;
     for (name, query) in [
         (
             "IsKeyDown",

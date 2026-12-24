@@ -7,7 +7,7 @@ use crate::{
     ast, builtins,
     interpreter::NativeManifestEntry,
     lexer::{KEYWORDS, Lexer, Span, Token, TokenKind},
-    modules::{ImportedModuleData, SourceFile},
+    modules::{ImportedModuleData, NativeLibrary, SourceFile},
     parser::Parser,
     source_positions::{LineIndex, SourcePosition},
     types::DeclaredType,
@@ -63,13 +63,14 @@ impl<'a> Index<'a> {
     #[cfg(test)]
     #[allow(dead_code)]
     pub(super) fn new(source: &'a str) -> Self {
-        Self::with_context(source, &[], &[], false, &[])
+        Self::with_context(source, &[], &[], &[], false, &[])
     }
 
     pub(super) fn with_context(
         source: &'a str,
         imported: &[ImportedModuleData],
         sources: &[SourceFile],
+        native_libraries: &[NativeLibrary],
         allow_fragment: bool,
         active_natives: &[NativeManifestEntry],
     ) -> Self {
@@ -130,7 +131,94 @@ impl<'a> Index<'a> {
                 .unwrap_or_else(|| LineIndex::new(""));
             this.external_sources
                 .push(ExternalSource { uri, line_index });
-            this.index_imported_program(&module.program, ext_idx);
+            if !native_libraries
+                .iter()
+                .any(|library| library.path == module.path)
+            {
+                this.index_imported_program(&module.program, ext_idx);
+            }
+        }
+        for library in native_libraries {
+            let Some(ext_idx) = imported
+                .iter()
+                .position(|module| module.path == library.path)
+                .map(|index| index + 1)
+            else {
+                continue;
+            };
+            for declaration in &library.header.declarations {
+                let (name, kind, detail, span, signature, doc) = match declaration {
+                    crate::algoxh::Declaration::Type(item) => (
+                        &item.name,
+                        Kind::Type,
+                        format!("native type {}", item.name),
+                        item.span,
+                        None,
+                        item.documentation.clone(),
+                    ),
+                    crate::algoxh::Declaration::Constant(item) => (
+                        &item.name,
+                        Kind::Constant,
+                        format!("{} constant", algoxh_type_text(&item.ty)),
+                        item.span,
+                        None,
+                        item.documentation.clone(),
+                    ),
+                    crate::algoxh::Declaration::Function(item) => {
+                        let params = item
+                            .parameters
+                            .iter()
+                            .map(|p| format!("{}: {}", p.name, algoxh_type_text(&p.ty)))
+                            .collect::<Vec<_>>();
+                        let label = format!(
+                            "Function {}({}): {}",
+                            item.name,
+                            params.join(", "),
+                            algoxh_type_text(&item.return_type)
+                        );
+                        (
+                            &item.name,
+                            Kind::Function,
+                            label.clone(),
+                            item.span,
+                            Some(Signature {
+                                label,
+                                parameters: params,
+                            }),
+                            item.documentation.clone(),
+                        )
+                    }
+                    crate::algoxh::Declaration::Procedure(item) => {
+                        let params = item
+                            .parameters
+                            .iter()
+                            .map(|p| format!("{}: {}", p.name, algoxh_type_text(&p.ty)))
+                            .collect::<Vec<_>>();
+                        let label = format!("Procedure {}({})", item.name, params.join(", "));
+                        (
+                            &item.name,
+                            Kind::Procedure,
+                            label.clone(),
+                            item.span,
+                            Some(Signature {
+                                label,
+                                parameters: params,
+                            }),
+                            item.documentation.clone(),
+                        )
+                    }
+                };
+                this.symbols.push(Symbol {
+                    name: name.clone(),
+                    kind,
+                    detail,
+                    span,
+                    source_index: Some(ext_idx),
+                    scope: None,
+                    signature,
+                    doc,
+                });
+            }
         }
         this.index_program(&program);
         this.index_native_entries(active_natives);
@@ -625,6 +713,7 @@ impl<'a> Index<'a> {
                     "built-in type",
                     &prefix,
                     false,
+                    None,
                 );
             }
             for symbol in self
@@ -640,6 +729,7 @@ impl<'a> Index<'a> {
                     &symbol.detail,
                     &prefix,
                     false,
+                    symbol.doc.as_deref(),
                 );
             }
             return json!({"isIncomplete": false, "items": items});
@@ -653,6 +743,7 @@ impl<'a> Index<'a> {
                 "Algo keyword",
                 &prefix,
                 false,
+                None,
             );
         }
         for ty in [
@@ -672,6 +763,7 @@ impl<'a> Index<'a> {
                 "built-in type",
                 &prefix,
                 false,
+                None,
             );
         }
         for symbol in self.visible_symbols(byte) {
@@ -690,6 +782,7 @@ impl<'a> Index<'a> {
                 &symbol.detail,
                 &prefix,
                 symbol.kind != Kind::Type,
+                symbol.doc.as_deref(),
             );
         }
         for builtin in builtin_names() {
@@ -711,6 +804,7 @@ impl<'a> Index<'a> {
                         .unwrap_or_else(|| "built-in function".into()),
                     &prefix,
                     false,
+                    None,
                 );
             }
         }
@@ -1153,6 +1247,7 @@ fn push_item(
     detail: &str,
     prefix: &str,
     case_sensitive: bool,
+    documentation: Option<&str>,
 ) {
     let matches = if case_sensitive {
         name.starts_with(prefix)
@@ -1161,7 +1256,19 @@ fn push_item(
             .starts_with(&prefix.to_ascii_lowercase())
     };
     if matches && seen.insert(name.to_owned()) {
-        items.push(json!({"label":name,"kind":kind,"detail":detail}));
+        items.push(json!({"label":name,"kind":kind,"detail":detail,"documentation":documentation}));
+    }
+}
+
+fn algoxh_type_text(ty: &crate::algoxh::Type) -> String {
+    match ty {
+        crate::algoxh::Type::String => "chaine".into(),
+        crate::algoxh::Type::Int => "entier".into(),
+        crate::algoxh::Type::Float => "reel".into(),
+        crate::algoxh::Type::Double => "double".into(),
+        crate::algoxh::Type::Boolean => "booleen".into(),
+        crate::algoxh::Type::Character => "caractere".into(),
+        crate::algoxh::Type::Custom(name) => name.clone(),
     }
 }
 

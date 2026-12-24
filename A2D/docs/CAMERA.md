@@ -1,0 +1,3 @@
+# Camera
+
+`Camera2D` is a value containing target, offset, rotation in degrees and positive zoom. `CreateCamera2D` constructs it; `SetCamera...` functions return an updated value that must be assigned. `BeginCamera2D`/`EndCamera2D` form nested draw scopes. Positive rotation is clockwise. World-to-screen subtracts target, rotates by negative camera rotation, scales by zoom and adds offset; screen-to-world is its inverse. Mouse and scissor coordinates remain screen-space. Convert mouse coordinates using `GetScreenToWorld(camera, GetMousePosition())`. See `Camera2D.algo` and `CameraControls.algo` in [examples](EXAMPLES.md).

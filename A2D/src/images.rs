@@ -369,6 +369,7 @@ pub struct Resources {
     pub(crate) post_processing: crate::post_processing::PostProcessingStore,
     pub(crate) lighting: crate::lighting::LightingStore,
     pub(crate) game: crate::game::GameRuntime,
+    pub tilemaps: crate::tilemap::TilemapStore,
 }
 impl Default for Resources {
     fn default() -> Self {
@@ -386,6 +387,7 @@ impl Default for Resources {
             post_processing: crate::post_processing::PostProcessingStore::default(),
             lighting: crate::lighting::LightingStore::default(),
             game: crate::game::GameRuntime::default(),
+            tilemaps: crate::tilemap::TilemapStore::default(),
         }
     }
 }

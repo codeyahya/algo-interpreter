@@ -482,7 +482,7 @@ fn native_type(ty: &crate::algoxh::Type) -> DeclaredType {
         crate::algoxh::Type::Custom(name) => DeclaredType::Struct(name.clone()),
     }
 }
-fn install_native_types(program: &mut Program, libraries: &[NativeLibrary]) {
+pub(crate) fn install_native_types(program: &mut Program, libraries: &[NativeLibrary]) {
     for library in libraries {
         for declaration in &library.header.declarations {
             match declaration {

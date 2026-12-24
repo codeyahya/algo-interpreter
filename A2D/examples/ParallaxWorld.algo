@@ -1,0 +1,43 @@
+Importer "A2D.algoxh"
+Algorithme ParallaxWorld
+Variables
+    window: Window
+    world: Tilemap
+    camera: Camera2D
+    target: Vector2
+    amount: reel
+Procedure Init()
+Debut
+    world = LoadTilemap("assets/world.tmj")
+    camera = CreateCamera2D(CreateVector(192, 128), CreateVector(400, 300), 0, 1)
+    amount = 0
+    SetTileLayerOffset(world, 0, CreateVector(0, 0))
+    SetTileLayerOffset(world, 1, CreateVector(0, 0))
+    SetTileLayerOffset(world, 2, CreateVector(0, 0))
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyDown(KeyLeft) Alors
+        amount = amount - 100 * deltaTime
+    FinSi
+    Si IsKeyDown(KeyRight) Alors
+        amount = amount + 100 * deltaTime
+    FinSi
+    target = CreateVector(192 + amount, 128)
+    camera = SetCameraTarget(camera, target)
+    SetTileLayerOffset(world, 0, CreateVector(amount * 0.12, 0))
+    SetTileLayerOffset(world, 1, CreateVector(amount * 0.45, 0))
+    SetTileLayerOffset(world, 2, CreateVector(amount * 0.9, 0))
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(30, 42, 58, 255))
+    BeginCamera2D(camera)
+        DrawTilemap(world)
+    EndCamera2D()
+    DrawText("Three independently offset layers create a parallax-style world", CreateVector(14, 16), 18, CreateColor(255, 255, 255, 255))
+Fin
+Debut
+    window = CreateWindow("A2D M12 Parallax World", 800, 600)
+    Run()
+Fin

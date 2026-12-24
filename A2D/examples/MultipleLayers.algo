@@ -1,0 +1,47 @@
+Importer "A2D.algoxh"
+Algorithme MultipleLayers
+Variables
+    window: Window
+    world: Tilemap
+    camera: Camera2D
+    background: Color
+    alpha: reel
+    targetX: reel
+    targetY: reel
+    shown: booleen
+Procedure Init()
+Debut
+    world = LoadTilemap("assets/world.tmj")
+    targetX = 192
+    targetY = 128
+    camera = CreateCamera2D(CreateVector(targetX, targetY), CreateVector(400, 300), 0, 1)
+    alpha = 0.55
+    shown = vrai
+    SetTileLayerOpacity(world, 2, alpha)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyPressed(Key1) Alors
+        shown = non shown
+        SetTileLayerVisible(world, 1, shown)
+    FinSi
+    Si IsKeyDown(KeyLeft) Alors
+        targetX = targetX - 120 * deltaTime
+    FinSi
+    Si IsKeyDown(KeyRight) Alors
+        targetX = targetX + 120 * deltaTime
+    FinSi
+    camera = SetCameraTarget(camera, CreateVector(targetX, targetY))
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(30, 42, 58, 255))
+    BeginCamera2D(camera)
+        DrawTilemap(world)
+    EndCamera2D()
+    DrawText("1 toggles decorations; canopy is translucent and ordered last", CreateVector(14, 16), 18, CreateColor(255, 255, 255, 255))
+Fin
+Debut
+    window = CreateWindow("A2D M12 Multiple Layers", 800, 600)
+    Run()
+Fin

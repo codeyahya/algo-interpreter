@@ -1,5 +1,7 @@
 # A2D
 
+Documentation index: [`docs/README.md`](docs/README.md). AI coding-agent instructions: [`docs/AI_GUIDE.md`](docs/AI_GUIDE.md). The exact public Algo API is declared in [`A2D.algoxh`](A2D.algoxh).
+
 A2D is an independent crate nested under `algo-interpreter/A2D`; it registers functions through the interpreter's generic typed native registry. Its application host is separate from the interpreter and future subsystems can add modules and register natives without changing the loop.
 
 ## Lifecycle
@@ -157,3 +159,7 @@ Entities are optional, typed generational handles with names, tags, update/draw 
 Resource ownership is explicit. `TrackGameStateTexture`, `TrackSceneTexture`, and `TrackEntityTexture` register texture references; when `ownsLifetime` is true, the texture is released only after the final tracked owner is released. Untracked/global textures are not destroyed on a state or scene transition. Images, fonts, audio assets, physics worlds, and other A2D handles remain application-owned and use their existing explicit unload/destroy calls; M11 does not infer ownership from arbitrary Algo variables. `ShutdownGameRuntime()` invokes active exit/unload hooks once, releases tracked owned textures, and invalidates runtime handles. `Run()` performs the same cleanup at window shutdown.
 
 See `examples/GameStates.algo`, `SceneManagement.algo`, `EntityManagement.algo`, `TimeManagement.algo`, and `GameLifecycle.algo`.
+
+## Tilemaps and world construction (M12)
+
+Tilemaps are optional and use the existing ordered renderer, camera transforms, scissor state, render targets, texture lighting, and blend state. Orthogonal maps support nonzero origins, reusable uniform-grid tilesets, layers, tile edits, animation, object metadata, navigation metadata, Tiled JSON imports, visible-tile culling, and merged static collision. See [TILEMAP_REFERENCE.md](TILEMAP_REFERENCE.md) for coordinate rules, API examples, ownership, and exact Tiled compatibility. Run `BasicTilemap.algo`, `MultipleLayers.algo`, `TilemapCollision.algo`, `LargeWorld.algo`, `MapObjects.algo`, `ParallaxWorld.algo`, and `TiledImport.algo` for examples.

@@ -1,0 +1,408 @@
+Importer "A2D.algoxh"
+
+Algorithme Shapebound
+Variables
+    window: Window
+    camera: Camera2D
+    background: Color
+    sky: Color
+    white: Color
+    ink: Color
+    mint: Color
+    mintDark: Color
+    gold: Color
+    coral: Color
+    violet: Color
+    cyan: Color
+    groundColor: Color
+    groundTop: Color
+    platformColor: Color
+    playerColor: Color
+    muted: Color
+    playerX, playerY, playerVY: reel
+    cameraX, cameraY: reel
+    delta, moveSpeed, jumpSpeed, gravity: reel
+    worldWidth, floorY: reel
+    wasGrounded, grounded, jumping: booleen
+    gameStarted, paused, dead, won: booleen
+    checkpoint, checkpointX, spawnX: reel
+    score, lives, frame: entier
+    i: entier
+    coin1, coin2, coin3, coin4, coin5, coin6, coin7, coin8: booleen
+    coinX, coinY: reel
+
+Procedure ResetGame()
+Debut
+    playerX = 100
+    playerY = 450
+    playerVY = 0
+    spawnX = 100
+    checkpoint = 0
+    score = 0
+    lives = 3
+    coin1 = faux
+    coin2 = faux
+    coin3 = faux
+    coin4 = faux
+    coin5 = faux
+    coin6 = faux
+    coin7 = faux
+    coin8 = faux
+    dead = faux
+    won = faux
+    paused = faux
+Fin
+
+Procedure Init()
+Debut
+    worldWidth = 3600
+    floorY = 520
+    moveSpeed = 300
+    jumpSpeed = 650
+    gravity = 1650
+    background = CreateColor(12, 17, 32, 255)
+    sky = CreateColor(20, 31, 54, 255)
+    white = CreateColor(244, 247, 255, 255)
+    ink = CreateColor(10, 15, 27, 255)
+    mint = CreateColor(69, 235, 177, 255)
+    mintDark = CreateColor(31, 141, 111, 255)
+    gold = CreateColor(255, 205, 91, 255)
+    coral = CreateColor(255, 100, 112, 255)
+    violet = CreateColor(151, 126, 255, 255)
+    cyan = CreateColor(86, 209, 255, 255)
+    groundColor = CreateColor(35, 49, 75, 255)
+    groundTop = CreateColor(62, 226, 173, 255)
+    platformColor = CreateColor(51, 69, 101, 255)
+    playerColor = CreateColor(110, 237, 193, 255)
+    muted = CreateColor(160, 177, 204, 255)
+    ResetGame()
+Fin
+
+Procedure Update(deltaTime: reel)
+Debut
+    delta = deltaTime
+    Si delta > 0.05 Alors
+        delta = 0.05
+    FinSi
+    Si gameStarted == faux Alors
+        Si IsKeyPressed(KeyEnter) ou IsKeyPressed(KeySpace) Alors
+            gameStarted = vrai
+        FinSi
+    Sinon
+        Si IsKeyPressed(KeyEscape) Alors
+            paused = non paused
+        FinSi
+        Si IsKeyPressed(KeyR) Alors
+            ResetGame()
+            gameStarted = vrai
+        FinSi
+        Si paused == faux et dead == faux et won == faux Alors
+            wasGrounded = faux
+            Si playerY >= floorY - 30 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 420 et playerX < 590 et playerY >= 410 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 760 et playerX < 940 et playerY >= 350 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 1110 et playerX < 1260 et playerY >= 420 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 1450 et playerX < 1650 et playerY >= 330 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 1850 et playerX < 2050 et playerY >= 390 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 2240 et playerX < 2430 et playerY >= 320 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 2650 et playerX < 2830 et playerY >= 400 Alors
+                wasGrounded = vrai
+            FinSi
+            Si playerX > 3040 et playerX < 3270 et playerY >= 340 Alors
+                wasGrounded = vrai
+            FinSi
+            jumping = faux
+            Si IsKeyDown(KeyLeft) ou IsKeyDown(KeyA) Alors
+                playerX = playerX - moveSpeed * delta
+            FinSi
+            Si IsKeyDown(KeyRight) ou IsKeyDown(KeyD) Alors
+                playerX = playerX + moveSpeed * delta
+            FinSi
+            Si wasGrounded et (IsKeyPressed(KeySpace) ou IsKeyPressed(KeyUp) ou IsKeyPressed(KeyW)) Alors
+                playerVY = -jumpSpeed
+                jumping = vrai
+            FinSi
+            playerVY = playerVY + gravity * delta
+            playerY = playerY + playerVY * delta
+            grounded = faux
+            Si playerX < 420 ou (playerX > 590 et playerX < 760) ou (playerX > 940 et playerX < 1110) ou (playerX > 1260 et playerX < 1450) ou (playerX > 1650 et playerX < 1850) ou (playerX > 2050 et playerX < 2240) ou (playerX > 2430 et playerX < 2650) ou (playerX > 2830 et playerX < 3040) ou (playerX > 3270 et playerX < worldWidth) Alors
+                Si playerY >= floorY - 30 et playerVY >= 0 Alors
+                    playerY = floorY - 30
+                    playerVY = 0
+                    grounded = vrai
+                FinSi
+            FinSi
+            Si playerX > 420 et playerX < 590 et playerY >= 410 et playerY < 450 et playerVY >= 0 Alors
+                playerY = 380
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX > 760 et playerX < 940 et playerY >= 350 et playerY < 390 et playerVY >= 0 Alors
+                playerY = 320
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX > 1110 et playerX < 1260 et playerY >= 420 et playerY < 460 et playerVY >= 0 Alors
+                playerY = 390
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX > 1450 et playerX < 1650 et playerY >= 330 et playerY < 370 et playerVY >= 0 Alors
+                playerY = 300
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX > 1850 et playerX < 2050 et playerY >= 390 et playerVY >= 0 Alors
+                playerY = 360
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX > 2240 et playerX < 2430 et playerY >= 320 et playerY < 360 et playerVY >= 0 Alors
+                playerY = 290
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX > 2650 et playerX < 2830 et playerY >= 400 et playerY < 440 et playerVY >= 0 Alors
+                playerY = 370
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX > 3040 et playerX < 3270 et playerY >= 340 et playerY < 380 et playerVY >= 0 Alors
+                playerY = 310
+                playerVY = 0
+                grounded = vrai
+            FinSi
+            Si playerX < 20 Alors
+                playerX = 20
+            FinSi
+            Si playerX > worldWidth Alors
+                playerX = worldWidth
+            FinSi
+            Si playerY > 700 Alors
+                lives = lives - 1
+                Si lives <= 0 Alors
+                    dead = vrai
+                Sinon
+                    playerX = spawnX
+                    playerY = floorY - 30
+                    playerVY = 0
+                FinSi
+            FinSi
+            Si playerX > 540 et playerX < 690 Alors
+                checkpoint = 1
+                spawnX = 620
+            FinSi
+            Si playerX > 1760 et playerX < 1910 Alors
+                checkpoint = 2
+                spawnX = 1820
+            FinSi
+            Si playerX > 120 et playerX < 180 et playerY < 440 et coin1 == faux Alors
+                coin1 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 470 et playerX < 530 et playerY < 375 et coin2 == faux Alors
+                coin2 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 810 et playerX < 870 et playerY < 315 et coin3 == faux Alors
+                coin3 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 1160 et playerX < 1220 et playerY < 385 et coin4 == faux Alors
+                coin4 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 1510 et playerX < 1570 et playerY < 295 et coin5 == faux Alors
+                coin5 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 1900 et playerX < 1960 et playerY < 355 et coin6 == faux Alors
+                coin6 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 2310 et playerX < 2370 et playerY < 285 et coin7 == faux Alors
+                coin7 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 3110 et playerX < 3170 et playerY < 305 et coin8 == faux Alors
+                coin8 = vrai
+                score = score + 1
+            FinSi
+            Si playerX > 3450 Alors
+                won = vrai
+            FinSi
+        FinSi
+    FinSi
+    cameraX = playerX
+    Si cameraX < 400 Alors
+        cameraX = 400
+    FinSi
+    Si cameraX > worldWidth - 400 Alors
+        cameraX = worldWidth - 400
+    FinSi
+    camera = SetCameraTarget(camera, CreateVector(cameraX, 300))
+Fin
+
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangleGradientV(0, 0, 800, 600, sky, background)
+    // Distant geometric skyline and stars
+    Pour i de 0 a 13 faire
+        DrawCircle((i * 97 + 31) mod 790, (i * 53 + 29) mod 260, 2, ColorAlpha(white, 0.55))
+    FinPour
+    DrawRectangle(0, 430, 800, 170, CreateColor(27, 39, 65, 255))
+    DrawRectangle(0, 485, 800, 115, CreateColor(31, 48, 76, 255))
+    BeginCamera2D(camera)
+        DrawRectangle(0, floorY, worldWidth, 240, groundColor)
+        DrawRectangle(0, floorY, worldWidth, 8, groundTop)
+        // Repeating ground detail
+        Pour i de 0 a 44 faire
+            DrawRectangle(i * 80 + 12, 548, 38, 5, ColorAlpha(muted, 0.16))
+            DrawCircle(i * 80 + 62, 581, 3, ColorAlpha(cyan, 0.25))
+        FinPour
+        // Floating platforms with luminous top edges
+        DrawRectangle(420, 420, 170, 22, platformColor)
+        DrawRectangle(420, 420, 170, 4, violet)
+        DrawRectangle(760, 360, 180, 22, platformColor)
+        DrawRectangle(760, 360, 180, 4, cyan)
+        DrawRectangle(1110, 430, 150, 22, platformColor)
+        DrawRectangle(1110, 430, 150, 4, gold)
+        DrawRectangle(1450, 340, 200, 22, platformColor)
+        DrawRectangle(1450, 340, 200, 4, violet)
+        DrawRectangle(1850, 400, 200, 22, platformColor)
+        DrawRectangle(1850, 400, 200, 4, cyan)
+        DrawRectangle(2240, 330, 190, 22, platformColor)
+        DrawRectangle(2240, 330, 190, 4, gold)
+        DrawRectangle(2650, 410, 180, 22, platformColor)
+        DrawRectangle(2650, 410, 180, 4, violet)
+        DrawRectangle(3040, 350, 230, 22, platformColor)
+        DrawRectangle(3040, 350, 230, 4, cyan)
+        // Checkpoint beacons
+        DrawRectangle(610, 440, 6, 80, mintDark)
+        DrawPolygon("613,440;650,455;613,470", mint)
+        DrawRectangle(1820, 440, 6, 80, mintDark)
+        DrawPolygon("1823,440;1860,455;1823,470", mint)
+        // Hazard pits and warning teeth
+        DrawRectangle(590, 522, 170, 20, ink)
+        DrawPolygon("590,522;610,500;630,522;650,500;670,522;690,500;710,522;730,500;760,522", coral)
+        DrawRectangle(940, 522, 170, 20, ink)
+        DrawPolygon("940,522;960,500;980,522;1000,500;1020,522;1040,500;1060,522;1080,500;1110,522", coral)
+        DrawRectangle(1260, 522, 190, 20, ink)
+        DrawPolygon("1260,522;1280,500;1300,522;1320,500;1340,522;1360,500;1380,522;1400,500;1450,522", coral)
+        DrawRectangle(1650, 522, 200, 20, ink)
+        DrawPolygon("1650,522;1670,500;1690,522;1710,500;1730,522;1750,500;1770,522;1790,500;1850,522", coral)
+        DrawRectangle(2050, 522, 190, 20, ink)
+        DrawPolygon("2050,522;2070,500;2090,522;2110,500;2130,522;2150,500;2170,522;2190,500;2240,522", coral)
+        DrawRectangle(2430, 522, 220, 20, ink)
+        DrawPolygon("2430,522;2450,500;2470,522;2490,500;2510,522;2530,500;2550,522;2570,500;2590,522;2610,500;2650,522", coral)
+        DrawRectangle(2830, 522, 210, 20, ink)
+        DrawPolygon("2830,522;2850,500;2870,522;2890,500;2910,522;2930,500;2950,522;2970,500;2990,522;3010,500;3040,522", coral)
+        // Coins, drawn as crisp geometric tokens
+        Si coin1 == faux Alors
+            DrawCircle(150, 405, 13, gold)
+            DrawCircleLines(150, 405, 17, ColorAlpha(white, 0.7))
+        FinSi
+        Si coin2 == faux Alors
+            DrawCircle(500, 365, 13, gold)
+            DrawCircleLines(500, 365, 17, ColorAlpha(white, 0.7))
+        FinSi
+        Si coin3 == faux Alors
+            DrawCircle(850, 305, 13, gold)
+            DrawCircleLines(850, 305, 17, ColorAlpha(white, 0.7))
+        FinSi
+        Si coin4 == faux Alors
+            DrawCircle(1200, 375, 13, gold)
+            DrawCircleLines(1200, 375, 17, ColorAlpha(white, 0.7))
+        FinSi
+        Si coin5 == faux Alors
+            DrawCircle(1550, 285, 13, gold)
+            DrawCircleLines(1550, 285, 17, ColorAlpha(white, 0.7))
+        FinSi
+        Si coin6 == faux Alors
+            DrawCircle(1940, 345, 13, gold)
+            DrawCircleLines(1940, 345, 17, ColorAlpha(white, 0.7))
+        FinSi
+        Si coin7 == faux Alors
+            DrawCircle(2330, 275, 13, gold)
+            DrawCircleLines(2330, 275, 17, ColorAlpha(white, 0.7))
+        FinSi
+        Si coin8 == faux Alors
+            DrawCircle(3140, 295, 13, gold)
+            DrawCircleLines(3140, 295, 17, ColorAlpha(white, 0.7))
+        FinSi
+        // Finish gate
+        DrawRectangle(3450, 380, 14, 140, violet)
+        DrawRectangle(3464, 380, 58, 7, violet)
+        DrawPolygon("3450,520;3470,490;3490,520", gold)
+        // Player with shadow, body, eyes and animated foot sparks
+        DrawEllipse(playerX, playerY + 29, 24, 6, ColorAlpha(ink, 0.65))
+        DrawRectangleRounded(playerX - 15, playerY - 30, 30, 42, 7, playerColor)
+        DrawRectangleRounded(playerX - 18, playerY - 7, 36, 20, 6, mintDark)
+        DrawCircle(playerX - 5, playerY - 20, 3, ink)
+        DrawCircle(playerX + 6, playerY - 20, 3, ink)
+        DrawRectangle(playerX - 10, playerY + 12, 7, 10, white)
+        DrawRectangle(playerX + 4, playerY + 12, 7, 10, white)
+    EndCamera2D()
+    // Fixed HUD
+    DrawRectangleRounded(18, 16, 235, 48, 12, ColorAlpha(ink, 0.84))
+    DrawRectangle(30, 28, 4, 24, mint)
+    DrawText("SHAPEBOUND", CreateVector(45, 24), 20, white)
+    DrawText("SHARDS", CreateVector(280, 23), 12, muted)
+    DrawText(convch(score), CreateVector(280, 39), 20, gold)
+    DrawText("LIVES", CreateVector(365, 23), 12, muted)
+    Pour i de 1 a lives faire
+        DrawCircle(405 + (i * 20), 44, 7, coral)
+    FinPour
+    DrawRectangle(510, 18, 272, 37, ColorAlpha(ink, 0.72))
+    DrawText("MOVE  A/D OR ARROWS     JUMP  SPACE/W", CreateVector(522, 29), 11, white)
+    Si checkpoint > 0 Alors
+        DrawText("CHECKPOINT", CreateVector(18, 80), 12, mint)
+    FinSi
+    Si gameStarted == faux Alors
+        DrawRectangle(0, 0, 800, 600, ColorAlpha(ink, 0.68))
+        DrawText("SHAPEBOUND", CreateVector(230, 174), 42, white)
+        DrawText("A tiny geometric journey", CreateVector(278, 230), 18, mint)
+        DrawRectangleRounded(276, 300, 248, 54, 14, mintDark)
+        DrawRectangleRounded(280, 296, 240, 50, 12, mint)
+        DrawText("PRESS ENTER TO PLAY", CreateVector(307, 312), 16, ink)
+        DrawText("Find the shards. Cross the gaps. Reach the beacon.", CreateVector(205, 390), 15, muted)
+    FinSi
+    Si paused Alors
+        DrawRectangle(0, 0, 800, 600, ColorAlpha(ink, 0.72))
+        DrawText("PAUSED", CreateVector(330, 230), 36, white)
+        DrawText("ESC to resume     R to restart", CreateVector(265, 295), 16, mint)
+    FinSi
+    Si dead Alors
+        DrawRectangle(0, 0, 800, 600, ColorAlpha(ink, 0.80))
+        DrawText("OUT OF LIVES", CreateVector(280, 225), 34, coral)
+        DrawText("Press R to run it back", CreateVector(290, 290), 17, white)
+    FinSi
+    Si won Alors
+        DrawRectangle(0, 0, 800, 600, ColorAlpha(ink, 0.75))
+        DrawText("BEACON REACHED!", CreateVector(230, 215), 34, gold)
+        DrawText("Shards found: ", CreateVector(306, 272), 17, white)
+        DrawText(convch(score), CreateVector(430, 272), 17, mint)
+        DrawText("Press R to play again", CreateVector(300, 330), 16, muted)
+    FinSi
+Fin
+
+Debut
+    window = CreateWindow("Shapebound - A2D Geometric Platformer", 800, 600)
+    camera = CreateCamera2D(CreateVector(400, 300), CreateVector(400, 300), 0, 1)
+    Run()
+Fin

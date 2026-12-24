@@ -1,0 +1,3 @@
+# Timing
+
+`Update(deltaTime: reel)` receives monotonic elapsed seconds from the application loop, clamped to one second after long stalls. The host targets 60 frames per second and waits between frames. It owns scheduling; Algo code should not create a repeating framework loop. Physics uses a per-world fixed accumulator (default 1/60 second, up to eight steps per rendered frame); M11 fixed callbacks are a separate optional gameplay scheduler. Game pause/time scaling affects game callbacks, physics and built-in animation/particle advancement while active, but does not stop application `Update`. See [lifecycle](APPLICATION_LIFECYCLE.md) and [collision](COLLISION.md).
