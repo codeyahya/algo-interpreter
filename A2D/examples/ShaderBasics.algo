@@ -1,0 +1,39 @@
+Importer "A2D.algoxh"
+Algorithme ShaderBasics
+Variables
+    window: Window
+    shader: Shader
+    sprite: Texture
+    time: reel
+    white: Color
+    background: Color
+Procedure Init()
+Debut
+    shader = LoadShader("assets/shaders/tint_time.wgsl")
+    sprite = LoadTexture("../assets/m9/sprites/knight/idle.png")
+    SetTextureFilter(sprite, FilterNearest)
+    SetShaderTexture(shader, sprite)
+    SetShaderColor(shader, 1, CreateColor(255, 200, 150, 255))
+    white = CreateColor(255, 255, 255, 255)
+    background = CreateColor(22, 28, 42, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    time = time + deltaTime
+    SetShaderFloat(shader, 0, time)
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginShaderMode(shader)
+        DrawTextureEx(sprite, CreateVector(315, 205), 0, 1.2, white)
+        DrawRectangle(80, 390, 640, 90, CreateColor(70, 125, 230, 255))
+    EndShaderMode()
+    DrawText("WGSL fragment shader: uniform slot 0 animates tint strength.", CreateVector(28, 28), 20, white)
+Fin
+Debut
+    window = CreateWindow("A2D WGSL Shader", 800, 600)
+    Run()
+    UnloadShader(shader)
+    UnloadTexture(sprite)
+Fin

@@ -1,17 +1,30 @@
 //! Native 2D primitives for Algo. Framework registration is explicit; importing a
 //! declaration file never loads this crate or executes native code.
+pub mod animation;
+pub mod animation_registration;
 pub mod application;
 pub mod audio;
 pub mod camera;
 pub mod color;
 pub mod fonts;
+pub mod game;
+pub mod game_registration;
 pub mod geometry;
 pub mod images;
 pub mod input;
+pub mod lighting;
+pub mod lighting_registration;
 pub mod math;
+pub mod occluders;
+pub mod particles;
+pub mod particles_registration;
 pub mod physics;
 pub mod physics_registration;
+pub mod post_processing;
+pub mod post_processing_registration;
 pub mod registration;
+pub mod shader_registration;
+pub mod shaders;
 
 pub use algo::interpreter::NativeRegistry;
 pub use camera::Camera2D;

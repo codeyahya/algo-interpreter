@@ -1,0 +1,47 @@
+Importer "A2D.algoxh"
+Algorithme ShaderRenderTexture
+Variables
+    window: Window
+    target: RenderTexture
+    shader: Shader
+    detail: Texture
+    white: Color
+    dark: Color
+    time: reel
+Procedure Init()
+Debut
+    target = CreateRenderTexture(420, 300)
+    shader = LoadShader("assets/shaders/tint_time.wgsl")
+    detail = LoadTexture("../assets/m9/sprites/knight/idle.png")
+    SetTextureFilter(detail, FilterNearest)
+    SetShaderTexture(shader, detail)
+    SetShaderColor(shader, 1, CreateColor(235, 255, 255, 255))
+    white = CreateColor(255, 255, 255, 255)
+    dark = CreateColor(14, 19, 30, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    time = time + deltaTime
+    SetShaderFloat(shader, 0, time)
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(dark)
+    BeginTextureMode(target)
+        ClearBackground(CreateColor(0, 0, 0, 0))
+        DrawRectangle(20, 20, 380, 260, CreateColor(55, 74, 105, 255))
+        DrawCircle(120, 150, 85, CreateColor(55, 155, 235, 220))
+        DrawCircle(300, 150, 85, CreateColor(230, 105, 55, 230))
+    EndTextureMode()
+    BeginShaderMode(shader)
+        DrawRenderTexture(target, CreateVector(190, 160), 1, white)
+    EndShaderMode()
+    DrawText("WGSL shader sampling a render texture", CreateVector(24, 24), 20, white)
+Fin
+Debut
+    window = CreateWindow("A2D Shader and Render Texture", 800, 600)
+    Run()
+    DestroyRenderTexture(target)
+    UnloadShader(shader)
+    UnloadTexture(detail)
+Fin

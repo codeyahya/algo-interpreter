@@ -1,0 +1,94 @@
+Importer "A2D.algoxh"
+Algorithme ParticleEffects
+Variables
+    window: Window
+    explosion: ParticleSystem
+    fire: ParticleSystem
+    smoke: ParticleSystem
+    sparks: ParticleSystem
+    explosionTexture: Texture
+    fireTexture: Texture
+    smokeTexture: Texture
+    sparkTexture: Texture
+    white: Color
+    bg: Color
+Procedure Init()
+Debut
+    explosionTexture = LoadTexture("../assets/m9/sprites/effects/explosion-particle.png")
+    SetTextureFilter(explosionTexture, FilterNearest)
+    fireTexture = LoadTexture("../assets/m9/sprites/effects/fire-particle.png")
+    SetTextureFilter(fireTexture, FilterNearest)
+    smokeTexture = LoadTexture("../assets/m9/sprites/effects/smoke-particle.png")
+    SetTextureFilter(smokeTexture, FilterNearest)
+    sparkTexture = LoadTexture("../assets/m9/sprites/effects/energy-particle.png")
+    SetTextureFilter(sparkTexture, FilterNearest)
+    explosion = CreateParticleSystem(700, 81)
+    fire = CreateParticleSystem(500, 82)
+    smoke = CreateParticleSystem(350, 83)
+    sparks = CreateParticleSystem(400, 84)
+    SetParticleTexture(explosion, explosionTexture)
+    SetParticleTexture(fire, fireTexture)
+    SetParticleTexture(smoke, smokeTexture)
+    SetParticleTexture(sparks, sparkTexture)
+    SetParticleBlendMode(explosion, BlendAdditive)
+    SetParticleBlendMode(fire, BlendAdditive)
+    SetParticleBlendMode(sparks, BlendAdditive)
+    SetParticlePosition(fire, CreateVector(400, 460), CreateVector(28, 5))
+    SetParticleVelocity(fire, CreateVector(0, -85), CreateVector(30, 35))
+    SetParticleAcceleration(fire, CreateVector(0, -12))
+    SetParticleLifetime(fire, 0.5, 1.1)
+    SetParticleSize(fire, 46, 5, 0.08)
+    SetParticleColor(fire, CreateColor(255, 120, 25, 255), CreateColor(220, 30, 0, 0), 0.08)
+    SetParticleEmissionRate(fire, 75)
+    StartParticleSystem(fire)
+    SetParticlePosition(smoke, CreateVector(400, 440), CreateVector(24, 8))
+    SetParticleVelocity(smoke, CreateVector(0, -38), CreateVector(20, 15))
+    SetParticleAcceleration(smoke, CreateVector(0, -8))
+    SetParticleLifetime(smoke, 1.2, 2.4)
+    SetParticleSize(smoke, 14, 62, 0.08)
+    SetParticleColor(smoke, CreateColor(100, 110, 125, 160), CreateColor(45, 50, 60, 0), 0.12)
+    SetParticleEmissionRate(smoke, 16)
+    StartParticleSystem(smoke)
+    SetParticlePosition(explosion, CreateVector(210, 330), CreateVector(5, 5))
+    SetParticleVelocity(explosion, CreateVector(0, 0), CreateVector(150, 150))
+    SetParticleLifetime(explosion, 0.5, 1.0)
+    SetParticleSize(explosion, 48, 16, 0.08)
+    EmitParticles(explosion, 45)
+    SetParticlePosition(sparks, CreateVector(600, 340), CreateVector(6, 6))
+    SetParticleVelocity(sparks, CreateVector(0, 0), CreateVector(160, 130))
+    SetParticleLifetime(sparks, 0.4, 0.9)
+    SetParticleSize(sparks, 26, 3, 0.08)
+    EmitParticles(sparks, 35)
+    white = CreateColor(245, 245, 255, 255)
+    bg = CreateColor(13, 18, 28, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyPressed(KeySpace) Alors
+        EmitParticles(explosion, 45)
+        EmitParticles(sparks, 35)
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(bg)
+    DrawText("SPACE: burst   Four systems update independently of Draw", CreateVector(20, 20), 18, white)
+    DrawParticleSystem(explosion)
+    DrawParticleSystem(fire)
+    DrawParticleSystem(smoke)
+    DrawParticleSystem(sparks)
+Fin
+Debut
+    window = CreateWindow("A2D Particle Effects", 800, 600)
+    Run()
+    DestroyParticleSystem(explosion)
+    DestroyParticleSystem(fire)
+    DestroyParticleSystem(smoke)
+    DestroyParticleSystem(sparks)
+    UnloadTexture(explosionTexture)
+    UnloadTexture(fireTexture)
+    UnloadTexture(smokeTexture)
+    UnloadTexture(sparkTexture)
+Fin
+
+

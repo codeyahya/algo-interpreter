@@ -1,0 +1,72 @@
+Importer "A2D.algoxh"
+Algorithme GameLifecycle
+Variables
+    window: Window
+    title: GameState
+    play: GameState
+    firstScene: GameScene
+    secondScene: GameScene
+    firstLevel: GameLevel
+    secondLevel: GameLevel
+    white: Color
+    background: Color
+Procedure TitleUpdate(deltaTime: reel)
+Debut
+    Si IsKeyPressed(KeyEnter) Alors
+        PushGameState(play, vrai, faux)
+    FinSi
+Fin
+Procedure TitleDraw()
+Debut
+    DrawText("Press ENTER to start", CreateVector(300, 230), 24, white)
+Fin
+Procedure PlayUpdate(deltaTime: reel)
+Debut
+    Si IsKeyPressed(Key1) Alors
+        LoadGameLevel(firstLevel)
+    FinSi
+    Si IsKeyPressed(Key2) Alors
+        LoadGameLevel(secondLevel)
+    FinSi
+    Si IsKeyPressed(KeyEscape) Alors
+        PopGameState()
+    FinSi
+Fin
+Procedure PlayDraw()
+Debut
+    DrawText("1/2 choose level    ESC back to title", CreateVector(230, 410), 18, white)
+Fin
+Procedure DrawFirst()
+Debut
+    DrawRectangle(120, 150, 560, 190, CreateColor(60, 145, 95, 255))
+    DrawText("LEVEL ONE", CreateVector(345, 225), 24, white)
+Fin
+Procedure DrawSecond()
+Debut
+    DrawRectangle(120, 150, 560, 190, CreateColor(125, 80, 150, 255))
+    DrawText("LEVEL TWO", CreateVector(345, 225), 24, white)
+Fin
+Procedure Init()
+Debut
+    InitializeGameRuntime()
+    white = CreateColor(255, 255, 255, 255)
+    firstScene = RegisterGameScene("first", "", "", "", "", "DrawFirst")
+    secondScene = RegisterGameScene("second", "", "", "", "", "DrawSecond")
+    firstLevel = RegisterGameLevel("level-one", firstScene)
+    secondLevel = RegisterGameLevel("level-two", secondScene)
+    title = RegisterGameState("title", "", "TitleUpdate", "", "TitleDraw", "")
+    play = RegisterGameState("play", "", "PlayUpdate", "", "PlayDraw", "")
+    PushGameState(title, vrai, faux)
+    background = CreateColor(18, 23, 35, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+Fin
+Debut
+    window = CreateWindow("A2D M11 Game Lifecycle", 800, 480)
+    Run()
+Fin

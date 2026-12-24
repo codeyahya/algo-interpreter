@@ -1,0 +1,93 @@
+Importer "A2D.algoxh"
+Algorithme GameStates
+Variables
+    window: Window
+    menu: GameState
+    play: GameState
+    pause: GameState
+    over: GameState
+    background: Color
+    white: Color
+    elapsed: reel
+Procedure MenuUpdate(deltaTime: reel)
+Debut
+    Si IsKeyPressed(KeyEnter) Alors
+        PushGameState(play, faux, faux)
+    FinSi
+Fin
+Procedure MenuDraw()
+Debut
+    DrawText("MAIN MENU", CreateVector(330, 190), 30, white)
+    DrawText("ENTER: play", CreateVector(340, 250), 20, white)
+Fin
+Procedure PlayUpdate(deltaTime: reel)
+Debut
+    elapsed = elapsed + deltaTime
+    Si IsKeyPressed(KeyEscape) Alors
+        PushGameState(pause, vrai, faux)
+    FinSi
+    Si elapsed > 8 Alors
+        ReplaceGameState(over, faux, faux)
+    FinSi
+Fin
+Procedure PlayDraw()
+Debut
+    DrawText("GAMEPLAY", CreateVector(330, 220), 28, white)
+    DrawText("ESC: pause", CreateVector(340, 270), 18, white)
+Fin
+Procedure PauseEnter()
+Debut
+    PauseGame()
+Fin
+Procedure PauseExit()
+Debut
+    ResumeGame()
+Fin
+Procedure PauseUpdate(deltaTime: reel)
+Debut
+    Si IsKeyPressed(KeyEscape) Alors
+        PopGameState()
+    FinSi
+Fin
+Procedure PauseDraw()
+Debut
+    DrawRectangle(260, 190, 280, 150, CreateColor(20, 25, 40, 230))
+    DrawText("PAUSED", CreateVector(350, 220), 28, white)
+    DrawText("ESC: resume", CreateVector(330, 270), 18, white)
+Fin
+Procedure OverUpdate(deltaTime: reel)
+Debut
+    Si IsKeyPressed(KeyEnter) Alors
+        elapsed = 0
+        ReplaceGameState(play, vrai, faux)
+    FinSi
+Fin
+Procedure OverDraw()
+Debut
+    DrawText("GAME OVER", CreateVector(315, 210), 30, white)
+    DrawText("ENTER: restart", CreateVector(315, 270), 20, white)
+Fin
+Procedure Init()
+Debut
+    InitializeGameRuntime()
+    menu = RegisterGameState("menu", "", "MenuUpdate", "", "MenuDraw", "")
+    play = RegisterGameState("play", "", "PlayUpdate", "", "PlayDraw", "")
+    pause = RegisterGameState("pause", "PauseEnter", "PauseUpdate", "", "PauseDraw", "PauseExit")
+    over = RegisterGameState("game-over", "", "OverUpdate", "", "OverDraw", "")
+    PushGameState(menu, vrai, faux)
+    elapsed = 0
+    background = CreateColor(14, 19, 31, 255)
+    white = CreateColor(245, 245, 250, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawText("ENTER: start    ESC: pause    gameplay ends after 8 game seconds", CreateVector(70, 35), 18, white)
+Fin
+Debut
+    window = CreateWindow("A2D M11 Game States", 800, 480)
+    Run()
+Fin

@@ -1,0 +1,77 @@
+Importer "A2D.algoxh"
+Algorithme ParticlePresets
+Variables
+    window: Window
+    rain: ParticleSystem
+    plume: ParticleSystem
+    glimmer: ParticleSystem
+    rainTexture: Texture
+    smokeTexture: Texture
+    sparkleTexture: Texture
+    white: Color
+    bg: Color
+Procedure Init()
+Debut
+    rainTexture = LoadTexture("../assets/m9/sprites/effects/energy-particle.png")
+    SetTextureFilter(rainTexture, FilterNearest)
+    smokeTexture = LoadTexture("../assets/m9/sprites/effects/smoke-particle.png")
+    SetTextureFilter(smokeTexture, FilterNearest)
+    sparkleTexture = LoadTexture("../assets/m9/sprites/effects/sparkles-particle.png")
+    SetTextureFilter(sparkleTexture, FilterNearest)
+    rain = CreateParticleSystem(1200, 1901)
+    plume = CreateParticleSystem(500, 1902)
+    glimmer = CreateParticleSystem(300, 1903)
+    SetParticleTexture(rain, rainTexture)
+    SetParticleTexture(plume, smokeTexture)
+    SetParticleTexture(glimmer, sparkleTexture)
+    SetParticleBlendMode(rain, BlendAdditive)
+    SetParticleBlendMode(glimmer, BlendAdditive)
+    SetParticlePosition(rain, CreateVector(400, -8), CreateVector(390, 0))
+    SetParticleVelocity(rain, CreateVector(0, 320), CreateVector(70, 65))
+    SetParticleAcceleration(rain, CreateVector(0, 40))
+    SetParticleLifetime(rain, 1.0, 2.0)
+    SetParticleSize(rain, 18, 4, 0.12)
+    SetParticleColor(rain, CreateColor(75, 165, 255, 230), CreateColor(80, 200, 255, 0), 0.08)
+    SetParticleEmissionRate(rain, 220)
+    StartParticleSystem(rain)
+    SetParticlePosition(plume, CreateVector(400, 560), CreateVector(30, 8))
+    SetParticleVelocity(plume, CreateVector(0, -52), CreateVector(35, 24))
+    SetParticleAcceleration(plume, CreateVector(0, -6))
+    SetParticleLifetime(plume, 1.5, 2.5)
+    SetParticleSize(plume, 12, 80, 0.1)
+    SetParticleColor(plume, CreateColor(125, 105, 90, 180), CreateColor(75, 70, 68, 0), 0.15)
+    SetParticleEmissionRate(plume, 26)
+    StartParticleSystem(plume)
+    SetParticlePosition(glimmer, CreateVector(400, 260), CreateVector(250, 120))
+    SetParticleVelocity(glimmer, CreateVector(0, 0), CreateVector(22, 22))
+    SetParticleLifetime(glimmer, 0.8, 1.8)
+    SetParticleSize(glimmer, 20, 2, 0.08)
+    SetParticleColor(glimmer, CreateColor(255, 230, 105, 255), CreateColor(255, 175, 35, 0), 0.05)
+    SetParticleEmissionRate(glimmer, 24)
+    StartParticleSystem(glimmer)
+    white = CreateColor(240, 245, 255, 255)
+    bg = CreateColor(15, 20, 33, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(bg)
+    DrawText("Rain       Smoke plume       Floating sparks", CreateVector(22, 20), 20, white)
+    DrawParticleSystem(rain)
+    DrawParticleSystem(plume)
+    DrawParticleSystem(glimmer)
+Fin
+Debut
+    window = CreateWindow("A2D Particle Presets", 800, 600)
+    Run()
+    DestroyParticleSystem(rain)
+    DestroyParticleSystem(plume)
+    DestroyParticleSystem(glimmer)
+    UnloadTexture(rainTexture)
+    UnloadTexture(smokeTexture)
+    UnloadTexture(sparkleTexture)
+Fin
+
+

@@ -10,6 +10,7 @@ use image::{
 use std::{path::Path, sync::Arc};
 
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
+const RENDER_TEXTURE_KIND: u8 = 12;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageError {
     InvalidDimensions,
@@ -19,6 +20,7 @@ pub enum ImageError {
     InvalidCrop,
     InvalidRotation,
     UnsupportedFormat,
+    InvalidMetadata,
     Io,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -310,6 +312,13 @@ impl<T> Table<T> {
             })
             .collect()
     }
+    pub(crate) fn for_each_mut(&mut self, mut visit: impl FnMut(i64, &mut T)) {
+        for (index, slot) in self.slots.iter_mut().enumerate() {
+            if let Some(value) = slot.value.as_mut() {
+                visit(encode(index as u32, slot.generation, self.kind), value);
+            }
+        }
+    }
 }
 fn encode(index: u32, generation: u32, kind: u8) -> i64 {
     (((kind as u64 & 0xf) << 58)
@@ -332,31 +341,51 @@ pub struct TextureData {
     pub height: u32,
     pub pixels: Arc<[u8]>,
     pub identity: u64,
+    pub render_target: bool,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TextureResource {
     pub data: Arc<TextureData>,
     pub filter: Filter,
     pub wrap: Wrap,
+    pub normal_map: Option<i64>,
+    pub lighting_enabled: bool,
+    pub emission: [f32; 4],
+    pub ambient_factor: f32,
+    pub shadow_casting: bool,
 }
 #[derive(Debug)]
 pub struct Resources {
     images: Table<ImageData>,
     textures: Table<TextureResource>,
+    render_textures: Table<RenderTextureResource>,
     next_identity: u64,
     pub fonts: FontStore,
     pub audio: crate::audio::AudioSystem,
     pub physics: crate::physics::PhysicsSystem,
+    pub(crate) animations: crate::animation::AnimationStore,
+    pub(crate) particles: crate::particles::ParticleStore,
+    pub(crate) shaders: crate::shaders::ShaderStore,
+    pub(crate) post_processing: crate::post_processing::PostProcessingStore,
+    pub(crate) lighting: crate::lighting::LightingStore,
+    pub(crate) game: crate::game::GameRuntime,
 }
 impl Default for Resources {
     fn default() -> Self {
         Self {
             images: Table::new(0),
             textures: Table::new(1),
+            render_textures: Table::new(RENDER_TEXTURE_KIND),
             next_identity: 0,
             fonts: FontStore::default(),
             audio: crate::audio::AudioSystem::default(),
             physics: crate::physics::PhysicsSystem::default(),
+            animations: crate::animation::AnimationStore::default(),
+            particles: crate::particles::ParticleStore::default(),
+            shaders: crate::shaders::ShaderStore::default(),
+            post_processing: crate::post_processing::PostProcessingStore::default(),
+            lighting: crate::lighting::LightingStore::default(),
+            game: crate::game::GameRuntime::default(),
         }
     }
 }
@@ -390,11 +419,17 @@ impl Resources {
             height,
             pixels: Arc::from(pixels),
             identity: self.next_identity,
+            render_target: false,
         });
         Ok(self.textures.insert(TextureResource {
             data,
             filter: Filter::Linear,
             wrap: Wrap::Clamp,
+            normal_map: None,
+            lighting_enabled: true,
+            emission: [0.; 4],
+            ambient_factor: 1.,
+            shadow_casting: false,
         }))
     }
     pub fn load_texture(&mut self, path: &Path) -> Result<i64, ImageError> {
@@ -405,11 +440,17 @@ impl Resources {
             height: image.height,
             pixels: Arc::from(image.pixels),
             identity: self.next_identity,
+            render_target: false,
         });
         Ok(self.textures.insert(TextureResource {
             data,
             filter: Filter::Linear,
             wrap: Wrap::Clamp,
+            normal_map: None,
+            lighting_enabled: true,
+            emission: [0.; 4],
+            ambient_factor: 1.,
+            shadow_casting: false,
         }))
     }
     pub fn texture(&self, id: i64) -> Result<&TextureResource, ImageError> {
@@ -436,6 +477,7 @@ impl Resources {
             height,
             pixels: Arc::from(pixels),
             identity: self.next_identity,
+            render_target: false,
         });
         let t = self.textures.get_mut(id).ok_or(ImageError::InvalidHandle)?;
         t.data = data;
@@ -454,6 +496,135 @@ impl Resources {
             .ok_or(ImageError::InvalidHandle)?
             .wrap = wrap;
         Ok(())
+    }
+    pub fn set_normal_map(&mut self, texture: i64, normal: i64) -> Result<(), ImageError> {
+        if texture == normal {
+            return Err(ImageError::InvalidHandle);
+        }
+        let (base_width, base_height) = {
+            let t = self.texture(texture)?;
+            (t.data.width, t.data.height)
+        };
+        let (normal_width, normal_height) = {
+            let t = self.texture(normal)?;
+            (t.data.width, t.data.height)
+        };
+        if base_width != normal_width || base_height != normal_height {
+            return Err(ImageError::InvalidDimensions);
+        }
+        self.textures
+            .get_mut(texture)
+            .ok_or(ImageError::InvalidHandle)?
+            .normal_map = Some(normal);
+        Ok(())
+    }
+    pub fn clear_normal_map(&mut self, texture: i64) -> Result<(), ImageError> {
+        self.textures
+            .get_mut(texture)
+            .ok_or(ImageError::InvalidHandle)?
+            .normal_map = None;
+        Ok(())
+    }
+    pub fn set_texture_lighting(&mut self, texture: i64, enabled: bool) -> Result<(), ImageError> {
+        self.textures
+            .get_mut(texture)
+            .ok_or(ImageError::InvalidHandle)?
+            .lighting_enabled = enabled;
+        Ok(())
+    }
+    pub fn set_texture_emission(
+        &mut self,
+        texture: i64,
+        emission: [f32; 4],
+    ) -> Result<(), ImageError> {
+        if !emission
+            .iter()
+            .all(|v| v.is_finite() && (0. ..=1.).contains(v))
+        {
+            return Err(ImageError::InvalidMetadata);
+        }
+        self.textures
+            .get_mut(texture)
+            .ok_or(ImageError::InvalidHandle)?
+            .emission = emission;
+        Ok(())
+    }
+    pub fn set_texture_ambient_factor(
+        &mut self,
+        texture: i64,
+        factor: f32,
+    ) -> Result<(), ImageError> {
+        if !factor.is_finite() || !(0. ..=4.).contains(&factor) {
+            return Err(ImageError::InvalidMetadata);
+        }
+        self.textures
+            .get_mut(texture)
+            .ok_or(ImageError::InvalidHandle)?
+            .ambient_factor = factor;
+        Ok(())
+    }
+    pub fn set_texture_shadow_casting(
+        &mut self,
+        texture: i64,
+        enabled: bool,
+    ) -> Result<(), ImageError> {
+        self.textures
+            .get_mut(texture)
+            .ok_or(ImageError::InvalidHandle)?
+            .shadow_casting = enabled;
+        Ok(())
+    }
+
+    pub fn create_render_texture(&mut self, width: u32, height: u32) -> Result<i64, ImageError> {
+        checked_bytes(width, height)?;
+        if width > 8192 || height > 8192 {
+            return Err(ImageError::TooLarge);
+        }
+        self.next_identity = self.next_identity.wrapping_add(1).max(1);
+        let data = Arc::new(TextureData {
+            width,
+            height,
+            pixels: Arc::from([]),
+            identity: self.next_identity,
+            render_target: true,
+        });
+        Ok(self.render_textures.insert(RenderTextureResource {
+            width,
+            height,
+            texture: TextureResource {
+                data,
+                filter: Filter::Linear,
+                wrap: Wrap::Clamp,
+                normal_map: None,
+                lighting_enabled: true,
+                emission: [0.; 4],
+                ambient_factor: 1.,
+                shadow_casting: false,
+            },
+            clear: Color::TRANSPARENT,
+        }))
+    }
+    pub fn render_texture(&self, id: i64) -> Result<&RenderTextureResource, ImageError> {
+        self.render_textures
+            .get(id)
+            .ok_or(ImageError::InvalidHandle)
+    }
+    pub fn destroy_render_texture(&mut self, id: i64) -> Result<(), ImageError> {
+        self.render_textures
+            .remove(id)
+            .map(|_| ())
+            .ok_or(ImageError::InvalidHandle)
+    }
+    pub(crate) fn live_render_texture_identities(&self) -> std::collections::HashSet<u64> {
+        self.render_textures
+            .live_ids()
+            .into_iter()
+            .filter_map(|id| {
+                self.render_textures
+                    .get(id)
+                    .map(|r| r.texture.data.identity)
+            })
+            .collect()
     }
 
     pub fn load_font(&mut self, path: &Path) -> Result<i64, FontError> {
@@ -486,6 +657,14 @@ impl Resources {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct RenderTextureResource {
+    pub width: u32,
+    pub height: u32,
+    pub texture: TextureResource,
+    pub clear: Color,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageHandle(pub i64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -494,6 +673,32 @@ pub struct TextureHandle(pub i64);
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn render_texture_dimensions_handles_and_destruction_are_validated() {
+        let mut resources = Resources::default();
+        assert_eq!(
+            resources.create_render_texture(0, 2),
+            Err(ImageError::InvalidDimensions)
+        );
+        assert_eq!(
+            resources.create_render_texture(8193, 1),
+            Err(ImageError::TooLarge)
+        );
+        let id = resources.create_render_texture(32, 24).unwrap();
+        let target = resources.render_texture(id).unwrap();
+        assert_eq!((target.width, target.height), (32, 24));
+        assert!(target.texture.data.render_target);
+        assert!(target.texture.data.pixels.is_empty());
+        assert!(resources.texture(id).is_err());
+        resources.destroy_render_texture(id).unwrap();
+        assert_eq!(
+            resources.render_texture(id).unwrap_err(),
+            ImageError::InvalidHandle
+        );
+        let reused = resources.create_render_texture(10, 10).unwrap();
+        assert_ne!(id, reused);
+        assert!(resources.render_texture(id).is_err());
+    }
     #[test]
     fn pixels_crop_resize_flip_rotate_preserve_rgba() {
         let mut i = ImageData::create(2, 2, Color::rgba(1, 2, 3, 4)).unwrap();
@@ -558,6 +763,39 @@ mod tests {
         r.unload_texture(t).unwrap();
         assert_eq!(retained.pixels[0], 255);
         assert!(r.texture(t).is_err());
+    }
+    #[test]
+    fn normal_map_association_checks_dimensions_and_stale_handles() {
+        let mut r = Resources::default();
+        let base_image = r.create_image(4, 4, Color::WHITE).unwrap();
+        let map_image = r
+            .create_image(4, 4, Color::rgba(190, 128, 220, 255))
+            .unwrap();
+        let wrong_image = r.create_image(2, 4, Color::WHITE).unwrap();
+        let base = r.create_texture(base_image).unwrap();
+        let map = r.create_texture(map_image).unwrap();
+        let wrong = r.create_texture(wrong_image).unwrap();
+        assert_eq!(r.set_normal_map(base, base), Err(ImageError::InvalidHandle));
+        assert_eq!(
+            r.set_normal_map(base, wrong),
+            Err(ImageError::InvalidDimensions)
+        );
+        r.set_normal_map(base, map).unwrap();
+        assert_eq!(r.texture(base).unwrap().normal_map, Some(map));
+        r.unload_texture(map).unwrap();
+        assert!(r.texture(map).is_err());
+        r.clear_normal_map(base).unwrap();
+        assert_eq!(r.texture(base).unwrap().normal_map, None);
+        assert_eq!(
+            r.set_texture_ambient_factor(base, 4.1),
+            Err(ImageError::InvalidMetadata)
+        );
+        assert_eq!(r.set_texture_ambient_factor(base, 2.0), Ok(()));
+        assert_eq!(r.texture(base).unwrap().ambient_factor, 2.0);
+        assert_eq!(
+            r.set_texture_emission(base, [0.0, f32::NAN, 0.0, 1.0]),
+            Err(ImageError::InvalidMetadata)
+        );
     }
     #[test]
     fn update_and_sampler_validation_preserve_old_queued_snapshot() {

@@ -1,0 +1,75 @@
+Importer "A2D.algoxh"
+Algorithme SceneManagement
+Variables
+    window: Window
+    village: GameScene
+    cave: GameScene
+    villageImage: Image
+    villageTexture: Texture
+    caveImage: Image
+    caveTexture: Texture
+    white: Color
+    background: Color
+Procedure VillageLoad()
+Debut
+    villageImage = CreateImage(96, 96, CreateColor(55, 150, 85, 255))
+    villageTexture = LoadTextureFromImage(villageImage)
+    TrackSceneTexture(village, villageTexture, vrai)
+Fin
+Procedure VillageUnload()
+Debut
+    UnloadImage(villageImage)
+Fin
+Procedure VillageUpdate(deltaTime: reel)
+Debut
+Fin
+Procedure VillageDraw()
+Debut
+    DrawTexture(villageTexture, 350, 230, white)
+    DrawText("VILLAGE SCENE", CreateVector(310, 180), 24, white)
+Fin
+Procedure CaveLoad()
+Debut
+    caveImage = CreateImage(96, 96, CreateColor(115, 75, 145, 255))
+    caveTexture = LoadTextureFromImage(caveImage)
+    TrackSceneTexture(cave, caveTexture, vrai)
+Fin
+Procedure CaveUnload()
+Debut
+    UnloadImage(caveImage)
+Fin
+Procedure CaveUpdate(deltaTime: reel)
+Debut
+Fin
+Procedure CaveDraw()
+Debut
+    DrawTexture(caveTexture, 350, 230, white)
+    DrawText("CAVE SCENE", CreateVector(330, 180), 24, white)
+Fin
+Procedure Init()
+Debut
+    InitializeGameRuntime()
+    white = CreateColor(255, 255, 255, 255)
+    village = RegisterGameScene("village", "VillageLoad", "VillageUnload", "VillageUpdate", "", "VillageDraw")
+    cave = RegisterGameScene("cave", "CaveLoad", "CaveUnload", "CaveUpdate", "", "CaveDraw")
+    SwitchGameScene(village)
+    background = CreateColor(18, 23, 35, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyPressed(Key1) Alors
+        SwitchGameScene(village)
+    FinSi
+    Si IsKeyPressed(Key2) Alors
+        SwitchGameScene(cave)
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawText("1: village    2: cave    old scene unloads after target load succeeds", CreateVector(65, 35), 18, white)
+Fin
+Debut
+    window = CreateWindow("A2D M11 Scene Management", 800, 480)
+    Run()
+Fin

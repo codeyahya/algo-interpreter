@@ -1,0 +1,54 @@
+Importer "A2D.algoxh"
+Algorithme EntityManagement
+Variables
+    window: Window
+    world: GameScene
+    player: Entity
+    child: Entity
+    white: Color
+    background: Color
+Procedure MoveEntity(entity: Entity, deltaTime: reel)
+Variables
+    position: Vector2
+Debut
+    position = GetEntityWorldPosition(entity)
+    position = CreateVector(GetVectorX(position) + 90 * deltaTime, GetVectorY(position))
+    SetEntityPosition(entity, position)
+    Si GetVectorX(position) > 820 Alors
+        DestroyEntity(entity)
+    FinSi
+Fin
+Procedure DrawEntity(entity: Entity)
+Variables
+    position: Vector2
+Debut
+    position = GetEntityWorldPosition(entity)
+    DrawCircle(GetVectorX(position), GetVectorY(position), 18, CreateColor(245, 135, 55, 255))
+Fin
+Procedure Init()
+Debut
+    InitializeGameRuntime()
+    world = RegisterGameScene("entity-world", "", "", "", "", "")
+    SwitchGameScene(world)
+    player = CreateEntity("runner", "MoveEntity", "DrawEntity")
+    SetEntityPosition(player, CreateVector(80, 240))
+    child = CreateEntity("child", "", "")
+    SetEntityPosition(child, CreateVector(35, 35))
+    SetEntityParent(child, player)
+    SetEntityTag(player, "player")
+    white = CreateColor(245, 245, 250, 255)
+    background = CreateColor(17, 22, 34, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawText("Entity callbacks receive their typed handle; parent transforms inherit", CreateVector(70, 35), 18, white)
+    DrawText("The entity retires after crossing the right edge", CreateVector(245, 400), 18, white)
+Fin
+Debut
+    window = CreateWindow("A2D M11 Entity Management", 800, 480)
+    Run()
+Fin

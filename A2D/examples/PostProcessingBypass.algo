@@ -1,0 +1,30 @@
+Importer "A2D.algoxh"
+Algorithme PostProcessingBypass
+Variables
+    window: Window
+    effect: PostProcessingEffect
+    white: Color
+Procedure Init()
+Debut
+    InitializePostProcessing()
+    effect = AddPostProcessingEffect("Invert")
+    SetPostProcessingEnabled(faux)
+    white = CreateColor(255, 255, 255, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(22, 29, 42, 255))
+    BeginPostProcessing()
+        DrawRectangle(120, 120, 560, 330, CreateColor(60, 150, 230, 255))
+        DrawCircle(400, 285, 90, CreateColor(240, 125, 55, 230))
+    ApplyPostProcessing()
+    DrawText("Post-processing disabled: original colors are preserved", CreateVector(24, 24), 20, white)
+Fin
+Debut
+    window = CreateWindow("A2D Post Processing Bypass", 800, 600)
+    Run()
+    ClosePostProcessing()
+Fin

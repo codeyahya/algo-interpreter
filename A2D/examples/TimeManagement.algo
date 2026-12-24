@@ -1,0 +1,63 @@
+Importer "A2D.algoxh"
+Algorithme TimeManagement
+Variables
+    window: Window
+    world: GameScene
+    state: GameState
+    white: Color
+    background: Color
+    speed: reel
+    position: reel
+Procedure Simulate(deltaTime: reel)
+Debut
+    position = position + speed * deltaTime
+Fin
+Procedure FixedStep(deltaTime: reel)
+Debut
+    // Fixed callback count is capped by SetGameFixedTimeStep.
+Fin
+Procedure DrawWorld()
+Debut
+    DrawRectangle(position, 220, 54, 54, CreateColor(70, 180, 245, 255))
+Fin
+Procedure Init()
+Debut
+    InitializeGameRuntime()
+    SetGameFixedTimeStep(0.0166667, 5)
+    SetGameTimeScale(1)
+    speed = 110
+    state = RegisterGameState("time-demo", "", "Simulate", "FixedStep", "", "")
+    PushGameState(state, vrai, faux)
+    world = RegisterGameScene("time-scene", "", "", "", "", "DrawWorld")
+    SwitchGameScene(world)
+    white = CreateColor(245, 245, 250, 255)
+    background = CreateColor(16, 22, 35, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyPressed(KeySpace) Alors
+        Si IsGamePaused() Alors
+            ResumeGame()
+        Sinon
+            PauseGame()
+        FinSi
+    FinSi
+    Si IsKeyPressed(KeyUp) Alors
+        SetGameTimeScale(GetGameTimeScale() + 0.25)
+    FinSi
+    Si IsKeyPressed(KeyDown) Alors
+        SetGameTimeScale(GetGameTimeScale() - 0.25)
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawText("SPACE pause/resume    UP/DOWN time scale", CreateVector(180, 35), 18, white)
+    DrawText("Game time advances only while running", CreateVector(245, 330), 18, white)
+    DrawText("Time scale responds to UP and DOWN", CreateVector(245, 365), 18, white)
+    DrawText("Fixed callbacks use a capped accumulator", CreateVector(235, 400), 18, white)
+Fin
+Debut
+    window = CreateWindow("A2D M11 Time Management", 800, 480)
+    Run()
+Fin

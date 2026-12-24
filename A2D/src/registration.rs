@@ -68,6 +68,15 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
         camera: None,
         camera_stack: Vec::new(),
         active_texture: None,
+        active_render_target: None,
+        render_target_stack: Vec::new(),
+        active_shader: None,
+        shader_stack: Vec::new(),
+        post_process_capture: false,
+        post_process_boundaries: Vec::new(),
+        lighting_mode: crate::application::LightingMode::Lit,
+        lighting_mode_stack: Vec::new(),
+        lighting_layer: 0,
         resources: Rc::new(RefCell::new(Resources::default())),
     }));
     let state = scene.clone();
@@ -117,7 +126,12 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
                     span,
                 ));
             };
-            state.borrow_mut().background = c;
+            let mut scene = state.borrow_mut();
+            if let Some(target) = scene.active_render_target.as_mut() {
+                target.clear = c;
+            } else {
+                scene.background = c;
+            }
             Ok(Value::Boolean(true))
         },
     )?;
@@ -193,6 +207,12 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
     register_font_natives(registry, &scene)?;
     register_audio_natives(registry, &scene)?;
     crate::physics_registration::register_physics_natives(registry, &scene)?;
+    crate::animation_registration::register_animation_natives(registry, &scene)?;
+    crate::particles_registration::register_particle_natives(registry, &scene)?;
+    crate::shader_registration::register_shader_natives(registry, &scene)?;
+    crate::post_processing_registration::register_post_processing_natives(registry, &scene)?;
+    crate::lighting_registration::register_lighting_natives(registry, &scene)?;
+    crate::game_registration::register_game_natives(registry, &scene)?;
     for (name, query) in [
         (
             "IsKeyDown",
@@ -1301,9 +1321,11 @@ fn register_image_texture_natives(
             move |_, a, span| {
                 let id =
                     arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
-                r.borrow_mut()
+                let mut resources = r.borrow_mut();
+                resources
                     .unload_texture(id)
                     .map_err(|e| image_diag(e, span))?;
+                resources.lighting.invalidate_texture_occluders(id);
                 Ok(Value::Boolean(true))
             },
         )?;
@@ -1319,9 +1341,27 @@ fn register_image_texture_natives(
                     arg_handle(a, 0, "Texture").map_err(|e| algo::Diagnostic::runtime(e, span))?;
                 let i =
                     arg_handle(a, 1, "Image").map_err(|e| algo::Diagnostic::runtime(e, span))?;
-                r.borrow_mut()
+                let mut resources = r.borrow_mut();
+                resources
                     .update_texture(t, i)
                     .map_err(|e| image_diag(e, span))?;
+                let texture = resources
+                    .texture(t)
+                    .map_err(|e| image_diag(e, span))?
+                    .clone();
+                let sources: Vec<_> = resources.lighting.texture_source_ids(t);
+                for (_id, threshold) in sources {
+                    if let Ok(segments) =
+                        crate::occluders::extract_alpha_segments(&texture, threshold)
+                    {
+                        resources
+                            .lighting
+                            .refresh_texture_occluder(_id, t, texture.data.identity, &segments)
+                            .ok();
+                    } else {
+                        resources.lighting.invalidate_texture_occluders(t);
+                    }
+                }
                 Ok(Value::Boolean(true))
             },
         )?;
@@ -1392,6 +1432,183 @@ fn register_image_texture_natives(
         &color_ty,
         &f,
     )?;
+    let render_texture = custom("RenderTexture");
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "CreateRenderTexture",
+            vec![integer.clone(), integer.clone()],
+            Some(render_texture.clone()),
+            move |_, a, span| {
+                let (w, h) = (
+                    arg_int(a, 0).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                    arg_int(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?,
+                );
+                if w <= 0 || h <= 0 || w > 8192 || h > 8192 {
+                    return Err(algo::Diagnostic::runtime(
+                        "render texture dimensions must be between 1 and 8192",
+                        span,
+                    ));
+                }
+                let id = r
+                    .borrow_mut()
+                    .create_render_texture(w as u32, h as u32)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(handle_value("RenderTexture", id))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "DestroyRenderTexture",
+            vec![render_texture.clone()],
+            None,
+            move |_, a, span| {
+                let id = arg_handle(a, 0, "RenderTexture")
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                r.borrow_mut()
+                    .destroy_render_texture(id)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
+    for (name, is_width) in [
+        ("GetRenderTextureWidth", true),
+        ("GetRenderTextureHeight", false),
+    ] {
+        let r = resources.clone();
+        registry.register_typed(
+            name,
+            vec![render_texture.clone()],
+            Some(integer.clone()),
+            move |_, a, span| {
+                let id = arg_handle(a, 0, "RenderTexture")
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let resource = r.borrow();
+                let target = resource
+                    .render_texture(id)
+                    .map_err(|e| image_diag(e, span))?;
+                Ok(Value::Integer(if is_width {
+                    target.width
+                } else {
+                    target.height
+                } as i64))
+            },
+        )?;
+    }
+    {
+        let r = resources.clone();
+        registry.register_typed(
+            "IsRenderTextureValid",
+            vec![render_texture.clone()],
+            Some(boolean.clone()),
+            move |_, a, _| {
+                let Ok(id) = arg_handle(a, 0, "RenderTexture") else {
+                    return Ok(Value::Boolean(false));
+                };
+                Ok(Value::Boolean(r.borrow().render_texture(id).is_ok()))
+            },
+        )?;
+    }
+    {
+        let state = scene.clone();
+        let r = resources.clone();
+        let end_state = state.clone();
+        registry.register_typed(
+            "BeginTextureMode",
+            vec![render_texture.clone()],
+            None,
+            move |_, a, span| {
+                let id = arg_handle(a, 0, "RenderTexture")
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let target = r
+                    .borrow()
+                    .render_texture(id)
+                    .map_err(|e| image_diag(e, span))?
+                    .clone();
+                state.borrow_mut().begin_texture_mode(target).map_err(|_| {
+                    algo::Diagnostic::runtime("nested BeginTextureMode is not supported", span)
+                })?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+        registry.register_typed("EndTextureMode", vec![], None, move |_, _, span| {
+            if !end_state.borrow_mut().end_texture_mode() {
+                return Err(algo::Diagnostic::runtime(
+                    "EndTextureMode called without BeginTextureMode",
+                    span,
+                ));
+            }
+            Ok(Value::Boolean(true))
+        })?;
+    }
+    {
+        let state = scene.clone();
+        let r = resources.clone();
+        registry.register_typed(
+            "DrawRenderTexture",
+            vec![
+                render_texture.clone(),
+                vector.clone(),
+                f.clone(),
+                color_ty.clone(),
+            ],
+            None,
+            move |_, a, span| {
+                let id = arg_handle(a, 0, "RenderTexture")
+                    .map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let pos = arg_vec(a, 1).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let scale = arg_num(a, 2).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                if !scale.is_finite() || scale <= 0.0 {
+                    return Err(algo::Diagnostic::runtime(
+                        "render texture scale must be finite and positive",
+                        span,
+                    ));
+                }
+                let tint = arg_color(a, 3).map_err(|e| algo::Diagnostic::runtime(e, span))?;
+                let texture = r
+                    .borrow()
+                    .render_texture(id)
+                    .map_err(|e| image_diag(e, span))?
+                    .texture
+                    .clone();
+                let vertices = geometry::textured_quad(
+                    [texture.data.width, texture.data.height],
+                    [
+                        0.0,
+                        0.0,
+                        texture.data.width as f32,
+                        texture.data.height as f32,
+                    ],
+                    [
+                        pos[0],
+                        pos[1],
+                        texture.data.width as f32 * scale,
+                        texture.data.height as f32 * scale,
+                    ],
+                    [0.0, 0.0],
+                    0.0,
+                    tint,
+                )
+                .map_err(|e| {
+                    algo::Diagnostic::runtime(
+                        format!("Invalid render texture destination: {e:?}"),
+                        span,
+                    )
+                })?;
+                let mut scene = state.borrow_mut();
+                scene.active_texture = Some(texture);
+                let result = scene
+                    .push_geometry(vertices)
+                    .map_err(|e| scene_error(e, span));
+                scene.active_texture = None;
+                result?;
+                Ok(Value::Boolean(true))
+            },
+        )?;
+    }
     register_rectangle_value(registry, &rectangle, &f)?;
     Ok(())
 }
@@ -1974,9 +2191,12 @@ fn draw_text(
     })?;
     let mut scene = target.borrow_mut();
     scene.active_texture = Some(texture);
+    let previous_mode = scene.lighting_mode;
+    scene.lighting_mode = crate::application::LightingMode::Unlit;
     let result = scene
         .push_geometry(vertices)
         .map_err(|error| scene_error(error, span));
+    scene.lighting_mode = previous_mode;
     scene.active_texture = None;
     result?;
     Ok(())
@@ -2210,7 +2430,7 @@ fn resolve_asset(base: &std::path::Path, path: &str) -> std::path::PathBuf {
         base.join(path)
     }
 }
-fn handle_value(name: &str, id: i64) -> Value {
+pub(crate) fn handle_value(name: &str, id: i64) -> Value {
     let mut fields = HashMap::new();
     fields.insert("id".into(), Value::Integer(id));
     Value::Struct(StructValue {
@@ -2331,6 +2551,9 @@ fn scene_error(error: SceneGeometryError, span: algo::lexer::Span) -> algo::Diag
     let message = match error {
         SceneGeometryError::VertexLimit => "A2D frame exceeded the 1000000 vertex limit",
         SceneGeometryError::NonFiniteTransform => "Camera2D transform produced non-finite geometry",
+        SceneGeometryError::ActiveRenderTargetSample => {
+            "a render texture cannot be sampled while it is the active render target"
+        }
     };
     algo::Diagnostic::runtime(message, span)
 }

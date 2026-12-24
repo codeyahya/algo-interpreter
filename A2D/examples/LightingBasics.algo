@@ -1,0 +1,49 @@
+Importer "A2D.algoxh"
+Algorithme LightingBasics
+Variables
+    window: Window
+    camera: Camera2D
+    warm: PointLight
+    cool: PointLight
+    background: Color
+    white: Color
+    center: Vector2
+    target: Vector2
+    t: reel
+Procedure Init()
+Debut
+    InitializeLighting()
+    SetAmbientLight(CreateColor(45, 50, 72, 255))
+    warm = CreatePointLight(CreateVector(240, 270), CreateColor(255, 125, 55, 255), 2.4, 310)
+    cool = CreatePointLight(CreateVector(570, 300), CreateColor(65, 145, 255, 255), 2.8, 340)
+    camera = CreateCamera2D(CreateVector(400, 300), CreateVector(400, 300), 0, 1)
+    background = CreateColor(12, 16, 24, 255)
+    white = CreateColor(255, 255, 255, 255)
+    center = CreateVector(400, 300)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    t = t + deltaTime
+    target = CreateVector(400 + Sin(t * 18) * 24, 300)
+    camera = SetCameraTarget(camera, target)
+    SetLightPosition(warm, CreateVector(240 + Sin(t * 30) * 38, 270))
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    BeginCamera2D(camera)
+        DrawRectangle(110, 120, 580, 360, CreateColor(98, 107, 122, 255))
+        DrawCircle(270, 280, 95, CreateColor(230, 225, 210, 255))
+        DrawCircle(520, 320, 115, CreateColor(175, 190, 205, 255))
+        DrawRectangle(165, 405, 480, 22, CreateColor(70, 85, 100, 255))
+    EndCamera2D()
+    DrawText("Lit world; text and UI are unlit by default", CreateVector(20, 22), 20, white)
+    BeginUnlitMode()
+        DrawRectangle(20, 560, 190, 4, white)
+    EndLightingMode()
+Fin
+Debut
+    window = CreateWindow("A2D Optional 2D Lighting", 800, 600)
+    Run()
+    CloseLighting()
+Fin

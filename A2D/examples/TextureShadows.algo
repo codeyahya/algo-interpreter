@@ -1,0 +1,42 @@
+Importer "A2D.algoxh"
+Algorithme TextureShadows
+Variables
+    window: Window
+    sprite: Texture
+    light: PointLight
+    silhouette: Occluder
+    position: Vector2
+    white: Color
+    background: Color
+    t: reel
+Procedure Init()
+Debut
+    InitializeLighting()
+    SetAmbientLight(CreateColor(38, 43, 59, 255))
+    sprite = LoadTexture("../assets/m9/sprites/knight/idle.png")
+    SetTextureFilter(sprite, FilterNearest)
+    position = CreateVector(360, 235)
+    silhouette = CreateTextureOccluder(sprite, position, 24)
+    light = CreatePointLight(CreateVector(100, 270), CreateColor(255, 160, 70, 255), 3.2, 480)
+    white = CreateColor(255, 255, 255, 255)
+    background = CreateColor(10, 14, 23, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    t = t + deltaTime
+    SetLightPosition(light, CreateVector(130 + Sin(t * 26) * 55, 270))
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangle(0, 0, 800, 600, CreateColor(80, 92, 110, 255))
+    DrawTexture(sprite, 360, 235, white)
+    DrawText("Texture-alpha silhouette occluder", CreateVector(20, 20), 19, white)
+Fin
+Debut
+    window = CreateWindow("A2D Texture Shadows", 800, 600)
+    Run()
+    DestroyOccluder(silhouette)
+    UnloadTexture(sprite)
+    CloseLighting()
+Fin

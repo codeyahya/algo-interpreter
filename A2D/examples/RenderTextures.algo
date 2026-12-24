@@ -1,0 +1,42 @@
+Importer "A2D.algoxh"
+Algorithme RenderTextures
+Variables
+    window: Window
+    target: RenderTexture
+    camera: Camera2D
+    white: Color
+    clear: Color
+    angle: reel
+    valid: booleen
+Procedure Init()
+Debut
+    target = CreateRenderTexture(400, 300)
+    camera = CreateCamera2D(CreateVector(0, 0), CreateVector(200, 150), 0, 1)
+    white = CreateColor(255, 255, 255, 255)
+    clear = CreateColor(0, 0, 0, 0)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    angle = angle + deltaTime * 35
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(27, 32, 46, 255))
+    BeginTextureMode(target)
+        ClearBackground(clear)
+        BeginCamera2D(camera)
+            DrawRectangle(-180, -110, 360, 220, CreateColor(45, 59, 83, 255))
+            DrawCircle(0, 0, 68, CreateColor(40, 135, 235, 255))
+            DrawRectangle(70, -30, 60, 60, CreateColor(255, 175, 55, 210))
+            DrawText("Offscreen scene", CreateVector(-165, -95), 18, white)
+        EndCamera2D()
+    EndTextureMode()
+    DrawRenderTexture(target, CreateVector(200, 150), 1, white)
+    DrawText("The 400 x 300 transparent target is scaled on screen.", CreateVector(20, 20), 20, white)
+Fin
+Debut
+    window = CreateWindow("A2D Render Texture", 800, 600)
+    Run()
+    valid = IsRenderTextureValid(target)
+    DestroyRenderTexture(target)
+Fin

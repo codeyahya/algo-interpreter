@@ -1,0 +1,54 @@
+Importer "A2D.algoxh"
+Algorithme PostProcessing
+Variables
+    window: Window
+    gray: PostProcessingEffect
+    vignette: PostProcessingEffect
+    blur: PostProcessingEffect
+    white: Color
+    background: Color
+    t: reel
+    enabled: booleen
+Procedure Init()
+Debut
+    InitializePostProcessing()
+    gray = AddPostProcessingEffect("Grayscale")
+    vignette = AddPostProcessingEffect("Vignette")
+    blur = AddPostProcessingEffect("Blur")
+    enabled = vrai
+    SetPostProcessingParameter(vignette, 0, 0.65)
+    SetPostProcessingParameter(vignette, 1, 0.4)
+    SetPostProcessingParameter(blur, 0, 1.5)
+    white = CreateColor(255, 255, 255, 255)
+    background = CreateColor(48, 70, 98, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    t = t + deltaTime
+    Si IsKeyPressed(KeySpace) Alors
+        Si enabled Alors
+            enabled = faux
+            SetPostProcessingEnabled(faux)
+        Sinon
+            enabled = vrai
+            SetPostProcessingEnabled(vrai)
+        FinSi
+    FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(17, 22, 34, 255))
+    BeginPostProcessing()
+        ClearBackground(background)
+        DrawRectangle(90, 100, 620, 370, CreateColor(60, 92, 130, 255))
+        DrawCircle(270 + Sin(t) * 45, 275, 95, CreateColor(45, 160, 235, 255))
+        DrawCircle(505, 275, 78, CreateColor(238, 135, 58, 225))
+    ApplyPostProcessing()
+    DrawText("SPACE toggles post-processing; UI stays crisp", CreateVector(24, 24), 21, white)
+    DrawRectangle(24, 550, 250, 3, white)
+Fin
+Debut
+    window = CreateWindow("A2D Post Processing", 800, 600)
+    Run()
+    ClosePostProcessing()
+Fin

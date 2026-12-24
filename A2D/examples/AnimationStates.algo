@@ -1,0 +1,55 @@
+Importer "A2D.algoxh"
+Algorithme AnimationStates
+Variables
+    window: Window
+    textures: tableau[1..6] de Texture
+    animations: tableau[1..6] de SpriteAnimation
+    active: entier
+    i: entier
+    white: Color
+    bg: Color
+Procedure Init()
+Debut
+    textures[1] = LoadTexture("../assets/m9/sprites/knight/idle.png")
+    textures[2] = LoadTexture("../assets/m9/sprites/knight/run.png")
+    textures[3] = LoadTexture("../assets/m9/sprites/knight/jump.png")
+    textures[4] = LoadTexture("../assets/m9/sprites/knight/attack.png")
+    textures[5] = LoadTexture("../assets/m9/sprites/knight/hurt.png")
+    textures[6] = LoadTexture("../assets/m9/sprites/knight/die.png")
+   
+    animations[1] = CreateSpriteAnimation(textures[1], 0, 0, 144, 144, 4, 5, vrai, faux)
+    animations[2] = CreateSpriteAnimation(textures[2], 0, 0, 144, 144, 5, 9, vrai, faux)
+    animations[3] = CreateSpriteAnimation(textures[3], 0, 0, 144, 144, 4, 7, faux, faux)
+    animations[4] = CreateSpriteAnimation(textures[4], 0, 0, 144, 144, 5, 10, faux, faux)
+    animations[5] = CreateSpriteAnimation(textures[5], 0, 0, 144, 144, 4, 8, faux, faux)
+    animations[6] = CreateSpriteAnimation(textures[6], 0, 0, 144, 144, 5, 7, faux, faux)
+
+    active = 1
+    
+    white = CreateColor(255, 255, 255, 255)
+    bg = CreateColor(22, 27, 40, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyPressed(Key1) Alors active = 1 FinSi
+    Si IsKeyPressed(Key2) Alors active = 2 FinSi
+    Si IsKeyPressed(Key3) Alors active = 3 FinSi
+    Si IsKeyPressed(Key4) Alors active = 4 FinSi
+    Si IsKeyPressed(Key5) Alors active = 5 FinSi
+    Si IsKeyPressed(Key6) Alors active = 6 FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(bg)
+    DrawText("1 Idle  2 Run  3 Jump  4 Attack  5 Hurt  6 Die", CreateVector(22, 22), 19, white)
+    DrawAnimation(animations[active], CreateVector(330, 230), 1.5, 0, CreateVector(72, 144), white)
+Fin
+Debut
+    window = CreateWindow("A2D Animation States", 800, 600)
+    Run()
+    Pour i de 1 a 6 faire
+        DestroySpriteAnimation(animations[i])
+        UnloadTexture(textures[i])
+    FinPour
+Fin
+

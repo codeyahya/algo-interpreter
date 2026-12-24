@@ -327,9 +327,15 @@ impl FontStore {
                     height: pixel_height,
                     pixels: Arc::from(pixels),
                     identity: *identity,
+                    render_target: false,
                 }),
                 filter: Filter::Linear,
                 wrap: Wrap::Clamp,
+                normal_map: None,
+                lighting_enabled: true,
+                emission: [0.; 4],
+                ambient_factor: 1.,
+                shadow_casting: false,
             })
         };
         let raster = TextRaster {

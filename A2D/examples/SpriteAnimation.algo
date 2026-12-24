@@ -1,0 +1,55 @@
+Importer "A2D.algoxh"
+
+Algorithme SpriteAnimation
+Variables
+    window: Window
+    idleSheet: Texture
+    runSheet: Texture
+    idle: SpriteAnimation
+    run: SpriteAnimation
+    active: SpriteAnimation
+    white: Color
+    bg: Color
+    position: Vector2
+    scale: reel
+Procedure Init()
+Debut
+    idleSheet = LoadTexture("../assets/m9/sprites/knight/idle.png")
+    SetTextureFilter(idleSheet, FilterNearest)
+    runSheet = LoadTexture("../assets/m9/sprites/knight/run.png")
+    SetTextureFilter(runSheet, FilterNearest)
+    idle = CreateSpriteAnimation(idleSheet, 0, 0, 144, 144, 4, 5, vrai, faux)
+    run = CreateSpriteAnimation(runSheet, 0, 0, 144, 144, 5, 9, vrai, faux)
+    active = idle
+    white = CreateColor(255, 255, 255, 255)
+    bg = CreateColor(23, 29, 43, 255)
+    position = CreateVector(330, 245)
+    scale = 1.5
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    Si IsKeyDown(KeyRight) Alors
+        active = run
+    Sinon
+        active = idle
+    FinSi
+    Si IsKeyPressed(KeySpace) Alors PauseAnimation(active) FinSi
+    Si IsKeyPressed(KeyEnter) Alors ResumeAnimation(active) FinSi
+    Si IsKeyPressed(KeyUp) Alors scale = scale + deltaTime FinSi
+    Si IsKeyPressed(KeyDown) Alors scale = scale - deltaTime FinSi
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(bg)
+    DrawText("Hold RIGHT to run. SPACE pauses; ENTER resumes.", CreateVector(24, 24), 20, white)
+    DrawAnimation(active, position, scale, 0, CreateVector(72, 144), white)
+Fin
+Debut
+    window = CreateWindow("A2D Sprite Animation", 800, 600)
+    Run()
+    DestroySpriteAnimation(idle)
+    DestroySpriteAnimation(run)
+    UnloadTexture(idleSheet)
+    UnloadTexture(runSheet)
+Fin
+

@@ -1,0 +1,48 @@
+Importer "A2D.algoxh"
+Algorithme NormalMaps
+Variables
+    window: Window
+    baseImage: Image
+    normalImage: Image
+    flatTexture: Texture
+    mappedTexture: Texture
+    normalTexture: Texture
+    light: PointLight
+    white: Color
+    background: Color
+    pulse: reel
+Procedure Init()
+Debut
+    InitializeLighting()
+    SetAmbientLight(CreateColor(38, 42, 55, 255))
+    baseImage = CreateImage(128, 128, CreateColor(210, 115, 65, 255))
+    normalImage = CreateImage(128, 128, CreateColor(0, 128, 128, 255))
+    flatTexture = LoadTextureFromImage(baseImage)
+    mappedTexture = LoadTextureFromImage(baseImage)
+    normalTexture = LoadTextureFromImage(normalImage)
+    SetTextureNormalMap(mappedTexture, normalTexture)
+    SetTextureAmbientFactor(mappedTexture, 0.5)
+    SetTextureEmission(mappedTexture, CreateColor(20, 5, 0, 255))
+    light = CreatePointLight(CreateVector(250, 275), CreateColor(255, 225, 170, 255), 4, 440)
+    white = CreateColor(255, 255, 255, 255)
+    background = CreateColor(18, 22, 31, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    pulse = pulse + deltaTime
+    SetLightPosition(light, CreateVector(245 + Sin(pulse * 28) * 130, 285 + Cos(pulse * 19) * 95))
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawText("Flat normal", CreateVector(145, 100), 20, white)
+    DrawText("Angled normal map", CreateVector(450, 100), 20, white)
+    DrawTexture(flatTexture, 145, 160, white)
+    DrawTexture(mappedTexture, 450, 160, white)
+    DrawText("Move the light to compare surface response", CreateVector(175, 355), 20, white)
+Fin
+Debut
+    window = CreateWindow("A2D M10.6 Normal Maps", 800, 480)
+    Run()
+    CloseLighting()
+Fin

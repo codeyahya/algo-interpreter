@@ -1,0 +1,43 @@
+Importer "A2D.algoxh"
+Algorithme GeometricShadows
+Variables
+    window: Window
+    light: PointLight
+    wall: Occluder
+    pillar: Occluder
+    target: Vector2
+    background: Color
+    white: Color
+    angle: reel
+Procedure Init()
+Debut
+    InitializeLighting()
+    SetAmbientLight(CreateColor(35, 40, 57, 255))
+    light = CreatePointLight(CreateVector(150, 300), CreateColor(255, 205, 110, 255), 3.8, 570)
+    wall = CreateRectangleOccluder(345, 205, 65, 210)
+    pillar = CreateCircleOccluder(560, 310, 40)
+    SetOccluderLayer(wall, 0)
+    background = CreateColor(8, 11, 18, 255)
+    white = CreateColor(255, 255, 255, 255)
+Fin
+Procedure Update(deltaTime: reel)
+Debut
+    angle = angle // + 24 * deltaTime
+    target = CreateVector(150 + Sin(angle) * 50, 300)
+    SetLightPosition(light, target)
+Fin
+Procedure Draw()
+Debut
+    ClearBackground(background)
+    DrawRectangle(0, 0, 800, 600, CreateColor(100, 115, 135, 255))
+    DrawRectangle(345, 205, 65, 210, CreateColor(45, 54, 70, 255))
+    DrawCircle(560, 310, 40, CreateColor(55, 68, 82, 255))
+    DrawText("Point light shadows from independent geometry occluders", CreateVector(18, 18), 18, white)
+Fin
+Debut
+    window = CreateWindow("A2D Geometric Shadows", 800, 600)
+    Run()
+    DestroyOccluder(wall)
+    DestroyOccluder(pillar)
+    CloseLighting()
+Fin
