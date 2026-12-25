@@ -1,0 +1,576 @@
+Importer "A2D.algoxh"
+
+Algorithme DinoGame
+Variables
+    window: Window
+    sceneCamera: Camera2D
+    sceneScale: reel
+    sceneScreenWidth: entier
+    sceneScreenHeight: entier
+    sceneOffsetX: reel
+    sceneOffsetY: reel
+    sprites: Texture
+    duckFrameOne: Texture
+    duckFrameTwo: Texture
+    backgroundBase: Texture
+    backgroundBlossoms: Texture
+    backgroundRolling: Texture
+    backgroundForest: Texture
+    backgroundFar: Texture
+    cactusSmall: Texture
+    cactusTall: Texture
+    cactusPair: Texture
+    cactusSide: Texture
+    pixelFont: Font
+    jumpSfx: Sound
+    dieSfx: Sound
+    pointSfx: Sound
+    white: Color
+    ink: Color
+    mutedInk: Color
+    panel: Color
+    ground: Color
+    state: entier
+    score: entier
+    highScore: entier
+    milestone: entier
+    scoreClock: reel
+    runClock: reel
+    obstacleClock: reel
+    obstacleX: reel
+    obstacleY: reel
+    obstacleWidth: reel
+    obstacleHeight: reel
+    obstacleKind: entier
+    obstacleActive: booleen
+    playerY: reel
+    playerVelocityY: reel
+    playerGroundY: reel
+    jumpClock: reel
+    speed: reel
+    worldClock: reel
+    sceneryOffset: reel
+    backgroundOffset: reel
+    ducking: booleen
+    deadSoundPlayed: booleen
+    textLine: chaine
+    textScore: chaine
+    textBest: chaine
+    textFinal: chaine
+    textDigits: chaine
+    i: entier
+    digit: entier
+    digitsLeft: entier
+    digitValue: entier
+    blankCount: entier
+    source: Rectangle
+    destination: Rectangle
+    pos: Vector2
+
+Fonction ScoreText(value: entier): chaine
+Variables
+    result: chaine
+    n: entier
+    digitValue: entier
+    i: entier
+Debut
+    result = ""
+    n = value
+    Pour i de 1 a 6 faire
+        digitValue = n mod 10
+        result = convch(digitValue) + result
+        n = n div 10
+    FinPour
+    ScoreText = result
+Fin
+
+Procedure LoadAssets()
+Debut
+    sprites = LoadTexture("assets/imgs/100-offline-sprite.png")
+    SetTextureFilter(sprites, FilterNearest)
+    duckFrameOne = LoadTexture("assets/imgs/crouch/duck_1.png")
+    SetTextureFilter(duckFrameOne, FilterNearest)
+    duckFrameTwo = LoadTexture("assets/imgs/crouch/duck_2.png")
+    SetTextureFilter(duckFrameTwo, FilterNearest)
+    backgroundBase = LoadTexture("assets/imgs/parallax_tiles/field_01_blue_canopy_tile.png")
+    SetTextureFilter(backgroundBase, FilterNearest)
+    backgroundBlossoms = LoadTexture("assets/imgs/parallax_tiles/field_02_blossom_canopy_tile.png")
+    SetTextureFilter(backgroundBlossoms, FilterNearest)
+    backgroundRolling = LoadTexture("assets/imgs/parallax_tiles/field_03_rolling_ridge_tile.png")
+    SetTextureFilter(backgroundRolling, FilterNearest)
+    backgroundForest = LoadTexture("assets/imgs/parallax_tiles/field_04_forest_ridge_tile.png")
+    SetTextureFilter(backgroundForest, FilterNearest)
+    backgroundFar = LoadTexture("assets/imgs/parallax_tiles/field_05_far_ridge_tile.png")
+    SetTextureFilter(backgroundFar, FilterNearest)
+    cactusSmall = LoadTexture("assets/imgs/obstacles/cactus_small_cluster.png")
+    SetTextureFilter(cactusSmall, FilterNearest)
+    cactusTall = LoadTexture("assets/imgs/obstacles/cactus_tall_cluster.png")
+    SetTextureFilter(cactusTall, FilterNearest)
+    cactusPair = LoadTexture("assets/imgs/obstacles/cactus_tall_pair.png")
+    SetTextureFilter(cactusPair, FilterNearest)
+    cactusSide = LoadTexture("assets/imgs/obstacles/cactus_tall_side_cluster.png")
+    SetTextureFilter(cactusSide, FilterNearest)
+    pixelFont = LoadFont("assets/fonts/PressStart2P-Regular.ttf")
+    SetDefaultFont(pixelFont)
+    jumpSfx = LoadSound("assets/sfx/jump.wav")
+    dieSfx = LoadSound("assets/sfx/die.wav")
+    pointSfx = LoadSound("assets/sfx/point.wav")
+Fin
+
+Procedure StartRun()
+Debut
+    score = 0
+    milestone = 100
+    scoreClock = 0
+    runClock = 0
+    obstacleClock = 1.1
+    obstacleX = 730
+    obstacleY = 0
+    obstacleWidth = 0
+    obstacleHeight = 0
+    obstacleKind = 0
+    obstacleActive = faux
+    playerY = playerGroundY - 52
+    playerVelocityY = 0
+    jumpClock = 0
+    speed = 264
+    worldClock = 0
+    sceneryOffset = 0
+    backgroundOffset = 0
+    ducking = faux
+    deadSoundPlayed = faux
+    state = 1
+Fin
+
+Procedure BeginDeath()
+Debut
+    state = 3
+    ducking = faux
+    Si score > highScore Alors
+        highScore = score
+    FinSi
+    Si non deadSoundPlayed et IsSoundReady(dieSfx) Alors
+        PlaySound(dieSfx)
+        deadSoundPlayed = vrai
+    FinSi
+Fin
+
+Procedure Jump()
+Debut
+    Si playerY >= playerGroundY - 52 Alors
+        playerVelocityY = -607
+        ducking = faux
+        Si IsSoundReady(jumpSfx) Alors PlaySound(jumpSfx) FinSi
+    FinSi
+Fin
+
+Procedure SpawnObstacle()
+Debut
+    obstacleActive = vrai
+    obstacleX = 730
+    obstacleKind = alea(1, 5)
+    obstacleWidth = 48
+    obstacleHeight = 33
+    Si obstacleKind == 1 Alors
+        obstacleWidth = 112
+        obstacleHeight = 39
+    FinSi
+    Si obstacleKind == 2 Alors
+        obstacleWidth = 54
+        obstacleHeight = 55
+    FinSi
+    Si obstacleKind == 3 Alors
+        obstacleWidth = 75
+        obstacleHeight = 55
+    FinSi
+    Si obstacleKind == 4 Alors
+        obstacleWidth = 41
+        obstacleHeight = 55
+    FinSi
+    Si obstacleKind == 5 Alors
+        obstacleY = playerGroundY - 70
+    Sinon
+        obstacleY = playerGroundY - obstacleHeight
+    FinSi
+Fin
+
+Procedure UpdatePlaying(deltaTime: reel)
+Variables
+    playerHitTop: reel
+    playerHitBottom: reel
+    playerHitLeft: reel
+    playerHitRight: reel
+    obstacleHitTop: reel
+    obstacleHitBottom: reel
+    obstacleHitLeft: reel
+    obstacleHitRight: reel
+Debut
+    runClock = runClock + deltaTime
+    worldClock = worldClock + deltaTime
+    sceneryOffset = sceneryOffset + speed * deltaTime
+    backgroundOffset = backgroundOffset + speed * deltaTime * 0.12
+    ducking = IsKeyDown(KeyDown) et playerY >= playerGroundY - 52
+
+    Si IsKeyPressed(KeySpace) ou IsKeyPressed(KeyUp) Alors
+        Jump()
+    FinSi
+
+    playerVelocityY = playerVelocityY + 1628 * deltaTime
+    playerY = playerY + playerVelocityY * deltaTime
+    Si playerY >= playerGroundY - 52 Alors
+        playerY = playerGroundY - 52
+        playerVelocityY = 0
+    FinSi
+
+    scoreClock = scoreClock + deltaTime
+    Si scoreClock >= 0.1 Alors
+        scoreClock = scoreClock - 0.1
+        score = score + 1
+    FinSi
+    Si score >= milestone Alors
+        Si IsSoundReady(pointSfx) Alors PlaySound(pointSfx) FinSi
+        milestone = milestone + 100
+    FinSi
+    Si score > highScore Alors highScore = score FinSi
+    speed = 264 + min(score * 0.48, 220)
+
+    obstacleClock = obstacleClock - deltaTime
+    Si non obstacleActive et obstacleClock <= 0 Alors
+        SpawnObstacle()
+    FinSi
+    Si obstacleActive Alors
+        obstacleX = obstacleX - speed * deltaTime
+        Si obstacleX + obstacleWidth < 0 Alors
+            obstacleActive = faux
+            obstacleClock = 0.65 + alea(0, 100) / 100
+        FinSi
+    FinSi
+
+    Si ducking Alors
+        playerHitTop = playerGroundY - 30
+        playerHitBottom = playerGroundY - 3
+        playerHitLeft = 97
+        playerHitRight = 134
+    Sinon
+        playerHitTop = playerY + 5
+        playerHitBottom = playerY + 47
+        playerHitLeft = 96
+        playerHitRight = 135
+    FinSi
+    Si obstacleActive Alors
+        obstacleHitTop = obstacleY + 4
+        obstacleHitBottom = obstacleY + obstacleHeight - 2
+        obstacleHitLeft = obstacleX + 4
+        obstacleHitRight = obstacleX + obstacleWidth - 4
+        Si playerHitLeft < obstacleHitRight et playerHitRight > obstacleHitLeft et playerHitTop < obstacleHitBottom et playerHitBottom > obstacleHitTop Alors
+            BeginDeath()
+        FinSi
+    FinSi
+Fin
+
+Procedure Update(deltaTime: reel)
+Variables
+    frameDelta: reel
+Debut
+    UpdateViewport()
+    frameDelta = min(deltaTime, 0.05)
+    Si IsKeyPressed(KeyP) ou IsKeyPressed(KeyEscape) Alors
+        Si state == 1 Alors
+            state = 2
+        Sinon
+            Si state == 2 Alors
+                state = 1
+            FinSi
+        FinSi
+    FinSi
+    Si state == 0 Alors
+        Si IsKeyPressed(KeySpace) ou IsKeyPressed(KeyUp) Alors StartRun() FinSi
+    Sinon
+        Si state == 1 Alors
+            UpdatePlaying(frameDelta)
+        Sinon
+            Si state == 3 Alors
+                Si IsKeyPressed(KeyR) ou IsKeyPressed(KeySpace) ou IsKeyPressed(KeyUp) Alors
+                    StartRun()
+                FinSi
+            FinSi
+        FinSi
+    FinSi
+Fin
+
+Procedure DrawBackground()
+Variables
+    backgroundSourceX: entier
+Debut
+    source = CreateRectangle(entier(backgroundOffset * 0.08) mod 640, 0, 320, 180)
+    destination = CreateRectangle(0, 0, 704, 396)
+    DrawTexturePro(backgroundBase, source, destination, CreateVector(0, 0), 0, white)
+    backgroundSourceX = entier(backgroundOffset * 0.24) mod 640
+    source = CreateRectangle(backgroundSourceX, 0, 320, 180)
+    DrawTexturePro(backgroundBlossoms, source, destination, CreateVector(0, 0), 0, white)
+    backgroundSourceX = entier(backgroundOffset * 0.38) mod 640
+    source = CreateRectangle(backgroundSourceX, 0, 320, 180)
+    DrawTexturePro(backgroundRolling, source, destination, CreateVector(0, 0), 0, white)
+    backgroundSourceX = entier(backgroundOffset * 0.52) mod 640
+    source = CreateRectangle(backgroundSourceX, 0, 320, 180)
+    DrawTexturePro(backgroundForest, source, destination, CreateVector(0, 0), 0, white)
+    backgroundSourceX = entier(backgroundOffset * 0.68) mod 640
+    source = CreateRectangle(backgroundSourceX, 0, 320, 180)
+    DrawTexturePro(backgroundFar, source, destination, CreateVector(0, 0), 0, white)
+Fin
+
+Procedure DrawPlayer()
+Variables
+    frameX: entier
+    frameY: entier
+    drawX: reel
+    drawY: reel
+    drawWidth: reel
+    drawHeight: reel
+    sourceWidth: entier
+    sourceHeight: entier
+    crouchTexture: Texture
+    drawCrouch: booleen
+Debut
+    drawCrouch = faux
+    frameX = 848
+    frameY = 2
+    drawX = 91
+    drawY = playerY
+    drawWidth = 49
+    drawHeight = 52
+    sourceWidth = 44
+    sourceHeight = 47
+    Si state == 3 Alors
+        frameX = 1070
+        frameY = 4
+        sourceWidth = 40
+        sourceHeight = 43
+        drawWidth = 44
+        drawHeight = 47
+        drawY = playerGroundY - drawHeight
+    Sinon
+        Si playerY < playerGroundY - 52 Alors
+            frameX = 1024
+        Sinon
+            Si ducking Alors
+                drawCrouch = vrai
+                crouchTexture = duckFrameOne
+                sourceWidth = 44
+                sourceHeight = 30
+                drawX = 91.3
+                drawWidth = 48.4
+                drawHeight = 33
+                drawY = playerGroundY - drawHeight
+                Si plancher(worldClock * 12) mod 2 == 1 Alors
+                    crouchTexture = duckFrameTwo
+                FinSi
+            Sinon
+                Si state == 0 ou state == 2 Alors
+                    frameX = 848
+                Sinon
+                    Si plancher(worldClock * 10) mod 2 == 0 Alors
+                        frameX = 936
+                    Sinon
+                        frameX = 980
+                    FinSi
+                FinSi
+            FinSi
+        FinSi
+    FinSi
+    source = CreateRectangle(frameX, frameY, sourceWidth, sourceHeight)
+    destination = CreateRectangle(drawX, drawY, drawWidth, drawHeight)
+    Si drawCrouch Alors
+        source = CreateRectangle(0, 0, sourceWidth, sourceHeight)
+        DrawTexturePro(crouchTexture, source, destination, CreateVector(0, 0), 0, white)
+    Sinon
+        DrawTexturePro(sprites, source, destination, CreateVector(0, 0), 0, white)
+    FinSi
+Fin
+
+Procedure DrawObstacle()
+Variables
+    obstacleTexture: Texture
+    frameX: entier
+    frameWidth: entier
+    frameHeight: entier
+Debut
+    Si obstacleActive Alors
+        Si obstacleKind == 1 Alors
+            obstacleTexture = cactusSmall
+            frameWidth = 102
+            frameHeight = 35
+        FinSi
+        Si obstacleKind == 2 Alors
+            obstacleTexture = cactusTall
+            frameWidth = 49
+            frameHeight = 50
+        FinSi
+        Si obstacleKind == 3 Alors
+            obstacleTexture = cactusPair
+            frameWidth = 68
+            frameHeight = 50
+        FinSi
+        Si obstacleKind == 4 Alors
+            obstacleTexture = cactusSide
+            frameWidth = 35
+            frameHeight = 50
+        FinSi
+        Si obstacleKind == 5 Alors
+            Si plancher(worldClock * 8) mod 2 == 0 Alors
+                frameX = 134
+                frameWidth = 44
+            Sinon
+                frameX = 178
+                frameWidth = 48
+            FinSi
+            frameHeight = 40
+            source = CreateRectangle(frameX, 2, frameWidth, frameHeight)
+            destination = CreateRectangle(obstacleX, obstacleY, obstacleWidth, obstacleHeight)
+            DrawTexturePro(sprites, source, destination, CreateVector(0, 0), 0, white)
+        Sinon
+            source = CreateRectangle(0, 0, frameWidth, frameHeight)
+            destination = CreateRectangle(obstacleX, obstacleY, obstacleWidth, obstacleHeight)
+            DrawTexturePro(obstacleTexture, source, destination, CreateVector(0, 0), 0, white)
+        FinSi
+    FinSi
+Fin
+
+Procedure DrawHUD()
+Variables
+    bestText: chaine
+    bestX: reel
+Debut
+    bestText = "BEST " + ScoreText(highScore)
+    // PressStart2P is monospaced at this size: 11 cells keep BEST flush right.
+    bestX = 704 - 24 - 14 * 7
+    DrawTextEx(pixelFont, "SCORE " + ScoreText(score), CreateVector(24, 20), 9, 0, 0, white)
+    DrawTextEx(pixelFont, bestText, CreateVector(bestX, 20), 9, 0, 0, white)
+Fin
+
+Procedure UpdateViewport()
+Variables
+    scaleX: reel
+    scaleY: reel
+Debut
+    sceneScreenWidth = GetScreenWidth()
+    sceneScreenHeight = GetScreenHeight()
+    Si sceneScreenWidth > 0 et sceneScreenHeight > 0 Alors
+        scaleX = sceneScreenWidth / 704.0
+        scaleY = sceneScreenHeight / 396.0
+        sceneScale = min(scaleX, scaleY)
+        sceneOffsetX = (sceneScreenWidth - 704 * sceneScale) / 2
+        sceneOffsetY = (sceneScreenHeight - 396 * sceneScale) / 2
+        sceneCamera = CreateCamera2D(CreateVector(0, 0), CreateVector(sceneOffsetX, sceneOffsetY), 0, sceneScale)
+    FinSi
+Fin
+
+Procedure DrawScene()
+Debut
+    DrawBackground()
+    DrawRectangle(0, playerGroundY, 704, 2, ground)
+    // Scrolling ground marks add motion without introducing extra artwork.
+    Pour i de 0 a 11 faire
+        DrawRectangle((i * 80 - (entier(sceneryOffset) mod 80)), playerGroundY + 12, 27, 2, ColorAlpha(ground, 0.5))
+    FinPour
+    DrawObstacle()
+    DrawPlayer()
+    DrawHUD()
+Fin
+
+Procedure DrawCenteredDialogText(text: chaine, fontSize: reel, y: reel, centerX: reel, color: Color)
+Variables
+    measured: Vector2
+    textWidth: reel
+Debut
+    measured = MeasureTextEx(pixelFont, text, fontSize, 0, 0)
+    textWidth = GetVectorX(measured)
+    DrawTextEx(pixelFont, text, CreateVector(centerX - textWidth / 2, y), fontSize, 0, 0, color)
+Fin
+
+Procedure DrawOverlay()
+Variables
+    dialogFill: Color
+    dialogBorder: Color
+Debut
+    // Keep the dialog rectangle geometry and draw calls; alpha 0 disables both visuals.
+    dialogFill = CreateColor(255, 255, 255, 0)
+    dialogBorder = CreateColor(255, 255, 255, 0)
+    Si state == 3 Alors
+        DrawRectangleRounded(209, 118, 286, 160, 9, dialogFill)
+        DrawRectangleLines(209, 118, 286, 160, dialogBorder)
+        DrawCenteredDialogText("GAME OVER", 16, 144, 352, white)
+        DrawCenteredDialogText("SCORE " + ScoreText(score), 9, 181, 352, white)
+        DrawCenteredDialogText("BEST " + ScoreText(highScore), 9, 205, 352, white)
+        DrawCenteredDialogText("R / SPACE TO RUN AGAIN", 8, 239, 352, white)
+    Sinon
+        DrawRectangleRounded(222, 64, 286, 160, 9, dialogFill)
+        DrawRectangleLines(222, 64, 286, 160, dialogBorder)
+        Si state == 0 Alors
+            DrawCenteredDialogText("DINO DASH", 22, 86, 365, white)
+            DrawCenteredDialogText("ENDLESS DINO RUN", 9, 123, 365, white)
+            DrawCenteredDialogText("SPACE / UP  TO START", 10, 157, 365, white)
+            DrawCenteredDialogText("DOWN DUCK    P PAUSE", 8, 187, 365, white)
+        Sinon
+            Si state == 2 Alors
+                DrawCenteredDialogText("PAUSED", 21, 91, 365, white)
+                DrawCenteredDialogText("P / ESC TO RESUME", 9, 136, 365, white)
+                DrawCenteredDialogText("RUN " + ScoreText(score), 9, 182, 365, white)
+            FinSi
+        FinSi
+    FinSi
+Fin
+
+Procedure Init()
+Debut
+    playerGroundY = 315
+    playerY = playerGroundY - 52
+    state = 0
+    score = 0
+    highScore = 0
+    milestone = 100
+    worldClock = 0
+    sceneryOffset = 0
+    backgroundOffset = 0
+    obstacleActive = faux
+    ducking = faux
+    deadSoundPlayed = faux
+    white = CreateColor(255, 255, 255, 255)
+    ink = CreateColor(29, 31, 43, 255)
+    mutedInk = CreateColor(77, 81, 96, 255)
+    panel = CreateColor(255, 249, 227, 255)
+    ground = CreateColor(44, 47, 57, 255)
+    LoadAssets()
+    UpdateViewport()
+Fin
+
+Procedure Draw()
+Debut
+    ClearBackground(CreateColor(21, 60, 130, 255))
+    BeginCamera2D(sceneCamera)
+    DrawScene()
+    Si state == 0 ou state == 2 ou state == 3 Alors
+        DrawRectangle(0, 0, 704, 396, ColorAlpha(CreateColor(18, 20, 32, 255), 0.28))
+        DrawOverlay()
+    FinSi
+    EndCamera2D()
+Fin
+
+Debut
+    // A2D's native surface is scaled 125% on the target desktop.
+    window = CreateWindow("Dino Dash - A2D", 880, 495)
+    Run()
+    UnloadTexture(sprites)
+    UnloadTexture(duckFrameOne)
+    UnloadTexture(duckFrameTwo)
+    UnloadTexture(backgroundBase)
+    UnloadTexture(backgroundBlossoms)
+    UnloadTexture(backgroundRolling)
+    UnloadTexture(backgroundForest)
+    UnloadTexture(backgroundFar)
+    UnloadTexture(cactusSmall)
+    UnloadTexture(cactusTall)
+    UnloadTexture(cactusPair)
+    UnloadTexture(cactusSide)
+    UnloadFont(pixelFont)
+Fin

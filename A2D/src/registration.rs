@@ -58,6 +58,9 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
         title: "A2D Application".into(),
         width: 800,
         height: 600,
+        drawable_width: 800,
+        drawable_height: 600,
+        dpi_scale: 1.0,
         background: Color::BLACK,
         vertices: Vec::new(),
         batches: Vec::new(),
@@ -108,12 +111,40 @@ pub fn register_with_scene(registry: &mut NativeRegistry) -> Result<SharedScene,
             s.title = title.clone();
             s.width = *w as u32;
             s.height = *h as u32;
+            s.drawable_width = *w as u32;
+            s.drawable_height = *h as u32;
+            s.dpi_scale = 1.0;
             Ok(Value::Struct(StructValue {
                 type_name: "Window".into(),
                 fields: HashMap::new(),
             }))
         },
     )?;
+    let integer = DeclaredType::Simple(SimpleType::Integer);
+    for (name, field) in [
+        ("GetScreenWidth", 0u8),
+        ("GetScreenHeight", 1u8),
+        ("GetDrawableWidth", 2u8),
+        ("GetDrawableHeight", 3u8),
+    ] {
+        let state = scene.clone();
+        registry.register_typed(name, vec![], Some(integer.clone()), move |_, _, _| {
+            let scene = state.borrow();
+            let value = match field {
+                0 => scene.width,
+                1 => scene.height,
+                2 => scene.drawable_width,
+                _ => scene.drawable_height,
+            };
+            Ok(Value::Integer(value as i64))
+        })?;
+    }
+    {
+        let state = scene.clone();
+        registry.register_typed("GetDpiScale", vec![], Some(real()), move |_, _, _| {
+            Ok(Value::Real(state.borrow().dpi_scale))
+        })?;
+    }
     let state = scene.clone();
     registry.register_typed(
         "ClearBackground",

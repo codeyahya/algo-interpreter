@@ -92,6 +92,9 @@ pub struct Scene {
     pub title: String,
     pub width: u32,
     pub height: u32,
+    pub drawable_width: u32,
+    pub drawable_height: u32,
+    pub dpi_scale: f64,
     pub background: Color,
     pub vertices: Vec<Vertex>,
     pub batches: Vec<DrawBatch>,
@@ -526,6 +529,37 @@ struct App<'a, 'b> {
     next_frame: std::time::Instant,
     initialized: bool,
 }
+fn sync_scene_viewport(
+    scene: &SharedScene,
+    drawable_width: u32,
+    drawable_height: u32,
+    dpi_scale: f64,
+) {
+    let Some((logical_width, logical_height)) =
+        logical_viewport_size(drawable_width, drawable_height, dpi_scale)
+    else {
+        return;
+    };
+    let mut scene = scene.borrow_mut();
+    scene.drawable_width = drawable_width;
+    scene.drawable_height = drawable_height;
+    scene.dpi_scale = dpi_scale;
+    scene.width = logical_width;
+    scene.height = logical_height;
+}
+fn logical_viewport_size(
+    drawable_width: u32,
+    drawable_height: u32,
+    dpi_scale: f64,
+) -> Option<(u32, u32)> {
+    if drawable_width == 0 || drawable_height == 0 || !dpi_scale.is_finite() || dpi_scale <= 0.0 {
+        return None;
+    }
+    Some((
+        (drawable_width as f64 / dpi_scale).round().max(1.0) as u32,
+        (drawable_height as f64 / dpi_scale).round().max(1.0) as u32,
+    ))
+}
 impl ApplicationHandler for App<'_, '_> {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.window.is_some() {
@@ -539,6 +573,8 @@ impl ApplicationHandler for App<'_, '_> {
         match el.create_window(attrs) {
             Ok(w) => {
                 let w = Arc::new(w);
+                let size = w.inner_size();
+                sync_scene_viewport(&self.scene, size.width, size.height, w.scale_factor());
                 // Receive composed Unicode text through `Ime::Commit`; physical key
                 // events continue to drive the key-state API outside IME preedit.
                 w.set_ime_allowed(true);
@@ -583,8 +619,20 @@ impl ApplicationHandler for App<'_, '_> {
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(size) => {
+                let dpi_scale = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
+                sync_scene_viewport(&self.scene, size.width, size.height, dpi_scale);
                 if let Some(g) = &mut self.gpu {
                     g.resize(size.width, size.height)
+                }
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                if let Some(window) = &self.window {
+                    let size = window.inner_size();
+                    let dpi_scale = window.scale_factor();
+                    sync_scene_viewport(&self.scene, size.width, size.height, dpi_scale);
+                    if let Some(g) = &mut self.gpu {
+                        g.resize(size.width, size.height)
+                    }
                 }
             }
             WindowEvent::Focused(false) => self.input.borrow_mut().focus_lost(),
@@ -772,6 +820,9 @@ mod render_state_tests {
             title: String::new(),
             width: 100,
             height: 100,
+            drawable_width: 100,
+            drawable_height: 100,
+            dpi_scale: 1.0,
             background: Color::BLACK,
             vertices: Vec::new(),
             batches: Vec::new(),
@@ -874,6 +925,9 @@ mod render_state_tests {
             title: String::new(),
             width: 100,
             height: 100,
+            drawable_width: 100,
+            drawable_height: 100,
+            dpi_scale: 1.0,
             background: Color::BLACK,
             vertices: Vec::new(),
             batches: Vec::new(),
@@ -938,6 +992,9 @@ mod render_state_tests {
             title: String::new(),
             width: 100,
             height: 100,
+            drawable_width: 100,
+            drawable_height: 100,
+            dpi_scale: 1.0,
             background: Color::BLACK,
             vertices: Vec::new(),
             batches: Vec::new(),
@@ -994,6 +1051,9 @@ mod render_state_tests {
             title: String::new(),
             width: 64,
             height: 64,
+            drawable_width: 64,
+            drawable_height: 64,
+            dpi_scale: 1.0,
             background: Color::BLACK,
             vertices: Vec::new(),
             batches: Vec::new(),
@@ -2370,5 +2430,18 @@ impl Gpu {
         self.queue.submit(Some(enc.finish()));
         frame.present();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::logical_viewport_size;
+
+    #[test]
+    fn logical_viewport_tracks_physical_drawable_at_dpi_and_resize() {
+        assert_eq!(logical_viewport_size(1100, 619, 1.25), Some((880, 495)));
+        assert_eq!(logical_viewport_size(1200, 675, 1.25), Some((960, 540)));
+        assert_eq!(logical_viewport_size(1200, 0, 1.25), None);
+        assert_eq!(logical_viewport_size(1200, 675, 0.0), None);
     }
 }

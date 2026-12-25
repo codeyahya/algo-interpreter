@@ -111,6 +111,11 @@ const BlendOpaque: int = 2
 function CreateVector(x: float, y: float): Vector2
 function VectorLength(vector: Vector2): double
 function CreateWindow(title: string, width: int, height: int): Window
+function GetScreenWidth(): int
+function GetScreenHeight(): int
+function GetDrawableWidth(): int
+function GetDrawableHeight(): int
+function GetDpiScale(): float
 function CreateColor(r: int, g: int, b: int, a: int): Color
 procedure ClearBackground(color: Color)
 procedure DrawRectangle(x: float, y: float, width: float, height: float, color: Color)
